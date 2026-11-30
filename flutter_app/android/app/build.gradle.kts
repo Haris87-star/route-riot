@@ -15,16 +15,28 @@ android {
     }
 
     val appTarget = project.findProperty("target") as String? ?: ""
+    val isAppDemo = project.hasProperty("demoApp") || appTarget.contains("main_demo")
     val isAppAdmin = project.hasProperty("adminApp") || appTarget.contains("main_admin")
 
     defaultConfig {
-        applicationId = if (isAppAdmin) "com.bmtc.routeriot.admin" else "com.bmtc.routeriot.passenger"
+        applicationId = when {
+            isAppDemo -> "com.bmtc.routeriot.demo"
+            isAppAdmin -> "com.bmtc.routeriot.admin"
+            else -> "com.bmtc.routeriot.passenger"
+        }
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = if (isAppAdmin) "Route Riot Admin" else "Route Riot Commuter"
-        manifestPlaceholders["appIcon"] = if (isAppAdmin) "@mipmap/ic_launcher_admin" else "@mipmap/ic_launcher"
+        manifestPlaceholders["appLabel"] = when {
+            isAppDemo -> "Route Riot Demo"
+            isAppAdmin -> "Route Riot Admin"
+            else -> "Route Riot Commuter"
+        }
+        manifestPlaceholders["appIcon"] = when {
+            isAppAdmin -> "@mipmap/ic_launcher_admin"
+            else -> "@mipmap/ic_launcher"
+        }
     }
 
     buildTypes {
