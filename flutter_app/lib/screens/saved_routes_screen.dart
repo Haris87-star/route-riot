@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme/app_theme.dart';
+import '../models/bus_status_model.dart';
 import '../providers/transit_provider.dart';
 
 class SavedRouteItem {
@@ -356,7 +357,7 @@ class _SavedRoutesScreenState extends ConsumerState<SavedRoutesScreen> {
                     route: route,
                     isKannada: isKannada,
                     isOnline: isOnlineAsync.valueOrNull ?? false,
-                    fleet: fleetAsync.valueOrNull ?? [],
+                    fleet: fleetAsync.valueOrNull ?? const <BusStatusModel>[],
                   );
                 }),
             ],
@@ -371,24 +372,27 @@ class _SavedRoutesScreenState extends ConsumerState<SavedRoutesScreen> {
     required SavedRouteItem route,
     required bool isKannada,
     required bool isOnline,
-    required List<dynamic> fleet,
+    required List<BusStatusModel> fleet,
   }) {
     // Check if live fleet matches this route code
     final normalizedCode = route.routeCode.replaceAll('-', '').toUpperCase();
-    final matchingBus = fleet.cast<dynamic>().firstWhere(
-      (b) {
-        final bCode = (b.routeCode ?? '').toString().replaceAll('-', '').toUpperCase();
-        return bCode.contains(normalizedCode) || normalizedCode.contains(bCode);
-      },
-      orElse: () => null,
-    );
+    BusStatusModel? matchingBus;
+    for (final b in fleet) {
+      final bCode = (b.routeCode ?? '').replaceAll('-', '').toUpperCase();
+      if (bCode.isNotEmpty && (bCode.contains(normalizedCode) || normalizedCode.contains(bCode))) {
+        matchingBus = b;
+        break;
+      }
+    }
 
     final int occupancy = matchingBus != null
-        ? ((matchingBus.occupancyPercent ?? route.baseOccupancy) as num).round()
+        ? matchingBus.occupancyPercentage.round()
         : route.baseOccupancy;
 
     final String statusState = matchingBus != null
-        ? (matchingBus.telemetrySource ?? (isOnline ? 'LIVE' : 'CACHED'))
+        ? (matchingBus.hasLiveDetection
+            ? 'LIVE YOLO'
+            : (matchingBus.source.isNotEmpty ? matchingBus.source.toUpperCase() : (isOnline ? 'LIVE' : 'CACHED')))
         : (isOnline ? 'PREDICTED' : 'CACHED');
 
     Color crowdColor;

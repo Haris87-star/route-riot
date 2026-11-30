@@ -95,5 +95,7 @@ class HardwareStatusListResponse(BaseModel):
     timestamp: datetime
     total_sensors: int
     online_count: int
+    physical_sensors_online: int = 0
+    simulated_sensors_online: int = 0
     sensors: List[SensorStatus]
     reconciliation_policy: str = "CAMERA_PRIMARY_TOF_INCREMENTAL"

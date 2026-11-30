@@ -245,7 +245,8 @@ class HardwareSensorManager:
         now = time.time()
         now_utc = datetime.now(timezone.utc)
         items: List[SensorStatus] = []
-        online_count = 0
+        physical_online_count = 0
+        simulated_online_count = 0
 
         with self._lock:
             for sensor_id, data in self._sensors.items():
@@ -255,9 +256,13 @@ class HardwareSensorManager:
                     last_seen_dt = last_seen_dt.replace(tzinfo=timezone.utc)
                 diff_sec = max(0.0, (now_utc - last_seen_dt).total_seconds())
 
+                is_sim = data.get("is_simulated", False)
                 if diff_sec <= 15.0:
-                    status_str = "ONLINE"
-                    online_count += 1
+                    status_str = "SIMULATED_ACTIVE" if is_sim else "ONLINE"
+                    if is_sim:
+                        simulated_online_count += 1
+                    else:
+                        physical_online_count += 1
                 elif diff_sec <= 60.0:
                     status_str = "STANDBY"
                 else:
@@ -269,7 +274,7 @@ class HardwareSensorManager:
                         bus_id=data["bus_id"],
                         sensor_type=data["sensor_type"],
                         status=status_str,
-                        is_simulated=data.get("is_simulated", False),
+                        is_simulated=is_sim,
                         last_seen=last_seen_dt,
                         seconds_since_last_seen=round(diff_sec, 1),
                         total_boardings=data.get("total_boardings", 0),
@@ -282,7 +287,9 @@ class HardwareSensorManager:
         return HardwareStatusListResponse(
             timestamp=now_utc,
             total_sensors=len(items),
-            online_count=online_count,
+            online_count=physical_online_count + simulated_online_count,
+            physical_sensors_online=physical_online_count,
+            simulated_sensors_online=simulated_online_count,
             sensors=items,
             reconciliation_policy="CAMERA_PRIMARY_TOF_INCREMENTAL"
         )

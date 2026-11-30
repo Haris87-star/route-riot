@@ -11,10 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from backend.app.main import app
 
-client = TestClient(app)
 
-
-def test_esp32_sensor_ingest_and_status():
+def test_esp32_sensor_ingest_and_status(client):
     sensor_headers = {"X-API-KEY": "dev_sensor_secret_key_12345"}
 
     # Unauthorized test (missing API key)
@@ -72,7 +70,7 @@ def test_esp32_sensor_ingest_and_status():
     assert any(s["sensor_id"] == "TEST_ESP32_01" for s in stat_data["sensors"])
 
 
-def test_simulated_sensor_event_and_non_negative_clamping():
+def test_simulated_sensor_event_and_non_negative_clamping(client):
     admin_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
 
     # Unauthorized test for admin simulation endpoint

@@ -166,42 +166,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool isOffline,
   }) {
     final detData = latestDetAsync.valueOrNull ?? {};
-    final hwData = hwStatusAsync.valueOrNull ?? {};
+    final bool hasLiveMeasurement = detData.isNotEmpty && detData['passenger_count'] != null;
 
-    // 1. Current Occupancy Values
-    final int paxCount = (detData['passenger_count'] as num?)?.toInt() ?? 24;
+    // 1. Current Occupancy Values - Never report 0/50 LOW when telemetry is missing
     final int capacity = (detData['capacity'] as num?)?.toInt() ?? 50;
-    final double occPct = (detData['occupancy_percentage'] as num?)?.toDouble() ??
-        roundDouble((paxCount / maxInt(1, capacity)) * 100.0);
-    final String occStatus = (detData['occupancy_status'] as String?) ??
-        (occPct >= 80 ? 'CROWDED' : (occPct >= 40 ? 'MODERATE' : 'LOW'));
+    final int? rawPax = (detData['passenger_count'] as num?)?.toInt();
     final bool isLive = detData['is_live'] == true && !isOffline;
+
+    final String paxDisplay;
+    final String occBadgeText;
+    final Color occBadgeColor;
+    final Color occDotColor;
+    final String occDotLabel;
+
+    if (hasLiveMeasurement && rawPax != null) {
+      final double occPct = (detData['occupancy_percentage'] as num?)?.toDouble() ??
+          roundDouble((rawPax / maxInt(1, capacity)) * 100.0);
+      final String occStatus = (detData['occupancy_status'] as String?) ??
+          (occPct >= 80 ? 'CROWDED' : (occPct >= 40 ? 'MODERATE' : 'LOW'));
+
+      paxDisplay = '$rawPax / $capacity';
+      occBadgeText = '$occPct% · $occStatus';
+      occBadgeColor = _getStatusColor(occStatus);
+      occDotColor = isLive ? const Color(0xFF00A896) : const Color(0xFFFFB703);
+      occDotLabel = isLive ? (isKannada ? 'ಲೈವ್' : 'Live') : (isKannada ? 'ಕ್ಯಾಶ್ಡ್' : 'Cached');
+    } else {
+      paxDisplay = '-- / $capacity';
+      occBadgeText = isOffline
+          ? (isKannada ? 'ಆಫ್‌ಲೈನ್' : 'OFFLINE')
+          : (isKannada ? 'ಡೇಟಾ ಇಲ್ಲ' : 'UNAVAILABLE');
+      occBadgeColor = const Color(0xFF6B7280);
+      occDotColor = const Color(0xFF6B7280);
+      occDotLabel = isKannada ? 'ಡೇಟಾ ಇಲ್ಲ' : 'No Telemetry';
+    }
 
     // 2. Prediction Values
     final pred = (detData['prediction'] is Map) ? detData['prediction'] as Map : {};
     final double predPct = (pred['predicted_occupancy_percentage'] as num?)?.toDouble() ??
-        (occPct + 8.0).clamp(0.0, 100.0);
+        (hasLiveMeasurement ? 52.0 : 45.0);
     final String predStatus = (pred['predicted_status'] as String?) ?? 'MODERATE';
     final String recommendation = (pred['recommendation'] as String?) ??
         (predPct >= 75
             ? (isKannada ? 'ಮುಂದಿನ ಬಸ್ ಶಿಫಾರಸು' : 'Alternative bus advised')
             : (isKannada ? 'ಆರಾಮದಾಯಕ ಪ್ರಯಾಣ' : 'Comfortable seating expected'));
 
-    // 3. Hardware Connectivity Values
-    final int onlineSensors = (hwData['online_count'] as num?)?.toInt() ?? 1;
-    final bool isHardwareOnline = onlineSensors > 0 && !isOffline;
-
     final cards = [
       // Card 1: Current Occupancy
       _summaryCard(
         title: isKannada ? 'ಪ್ರಸ್ತುತ ಆಕ್ಯುಪೆನ್ಸಿ' : 'Current Occupancy',
-        value: '$paxCount / $capacity',
+        value: paxDisplay,
         subtitle: isKannada ? 'ಬಸ್ ಆಸನಗಳ ಸಾಮರ್ಥ್ಯ' : 'Pax / Capacity seats',
-        badgeText: '$occPct% · $occStatus',
-        badgeColor: _getStatusColor(occStatus),
+        badgeText: occBadgeText,
+        badgeColor: occBadgeColor,
         icon: Icons.airline_seat_recline_normal_rounded,
-        statusDotColor: isLive ? const Color(0xFF00A896) : const Color(0xFFFFB703),
-        statusDotLabel: isLive ? (isKannada ? 'ಲೈವ್' : 'Live') : (isKannada ? 'ಕ್ಯಾಶ್ಡ್' : 'Cached'),
+        statusDotColor: occDotColor,
+        statusDotLabel: occDotLabel,
       ),
       // Card 2: ML Crowd Prediction
       _summaryCard(
@@ -214,18 +233,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         statusDotColor: const Color(0xFF132C3B),
         statusDotLabel: isKannada ? 'ಮುಂದಿನ 1 ಗಂಟೆ' : 'Next 1h ML',
       ),
-      // Card 3: Hardware Connectivity
+      // Card 3: Next Departure & Commuter Corridor (Commuter App, no raw hardware internals)
       _summaryCard(
-        title: isKannada ? 'ಹಾರ್ಡ್‌ವೇರ್ ಸ್ಥಿತಿ' : 'Hardware Connectivity',
-        value: isHardwareOnline ? 'ONLINE' : 'STANDBY',
+        title: isKannada ? 'ಮುಂದಿನ ನಿರ್ಗಮನ' : 'Next Departure',
+        value: isKannada ? '6 ನಿಮಿಷ' : '6 mins ETA',
         subtitle: isKannada
-            ? 'ESP32 ToF ಗೇಟ್‌ವೇ & ಕ್ಯಾಮರಾ'
-            : 'ESP32 ToF Gate & Cabin Cam',
-        badgeText: isHardwareOnline ? 'CONNECTED' : 'OFFLINE',
-        badgeColor: isHardwareOnline ? const Color(0xFF00A896) : const Color(0xFFE63946),
-        icon: Icons.sensors_rounded,
-        statusDotColor: isHardwareOnline ? const Color(0xFF00A896) : const Color(0xFFE63946),
-        statusDotLabel: isHardwareOnline ? 'Gate 01' : 'Offline',
+            ? 'ಮಾರ್ಗ 356-C • ಮೆಜೆಸ್ಟಿಕ್ ⇄ ಇ-ಸಿಟಿ'
+            : 'Route 356-C • Majestic ⇄ E-City',
+        badgeText: isLive ? 'ON TIME' : 'ESTIMATED',
+        badgeColor: const Color(0xFF00A896),
+        icon: Icons.directions_bus_rounded,
+        statusDotColor: isLive ? const Color(0xFF00A896) : const Color(0xFFFFB703),
+        statusDotLabel: isLive ? (isKannada ? 'ಲೈವ್ ಜಿಪಿಎಸ್' : 'Live GPS') : (isKannada ? 'ವೇಳಾಪಟ್ಟಿ' : 'Schedule'),
       ),
     ];
 

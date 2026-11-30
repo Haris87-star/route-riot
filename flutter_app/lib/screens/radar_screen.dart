@@ -1182,7 +1182,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
         final lng = (rawBus['longitude'] as num?)?.toDouble();
         if (lat == null || lng == null) continue;
         final routeLabel =
-            rawBus['route_code']?.toString() ?? trackedRoute.routeCode ?? 'BUS';
+            rawBus['route_code']?.toString() ??
+            (rawBus['bus_id'] != null ? rawBus['bus_id'].toString().replaceAll('BMTC_', '') : 'BUS');
         final spd = (rawBus['speed_kmh'] as num?)?.toDouble() ?? 0.0;
         markers.add(
           fmap.Marker(
@@ -1463,16 +1464,18 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
         final lat = (rawBus['latitude'] as num?)?.toDouble();
         final lng = (rawBus['longitude'] as num?)?.toDouble();
         if (lat == null || lng == null) continue;
+        final busCode = (rawBus['route_code'] ??
+                (rawBus['bus_id'] != null ? rawBus['bus_id'].toString().replaceAll('BMTC_', '') : 'Transit'))
+            .toString();
         markers.add(
           gmaps.Marker(
             markerId: gmaps.MarkerId(
-                'live_gps_${rawBus['bus_id'] ?? trackedRoute.routeCode}'),
+                'live_gps_${rawBus['bus_id'] ?? busCode}'),
             position: gmaps.LatLng(lat, lng),
             icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
                 gmaps.BitmapDescriptor.hueBlue),
             infoWindow: gmaps.InfoWindow(
-              title:
-                  'BMTC ${rawBus['route_code'] ?? trackedRoute.routeCode} (Live GPS)',
+              title: 'BMTC $busCode (Live GPS)',
               snippet:
                   'Near ${rawBus['current_stop'] ?? 'En route'} • ${rawBus['speed_kmh'] ?? 0} km/h',
             ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../core/constants/api_constants.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/transit_provider.dart';
 import '../services/location_service.dart';
@@ -19,11 +18,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late TextEditingController _urlController;
-  late TextEditingController _mapsKeyController;
   bool _isTestingGateway = false;
   String? _gatewayResult;
-  bool _obscureApiKey = true;
-  String? _mapsKeyResult;
   bool _isRefreshingGps = false;
 
   @override
@@ -31,15 +27,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.initState();
     final currentUrl = ref.read(baseUrlConfigProvider);
     _urlController = TextEditingController(text: currentUrl);
-
-    final currentKey = ref.read(googleMapsApiKeyProvider);
-    _mapsKeyController = TextEditingController(text: currentKey);
   }
 
   @override
   void dispose() {
     _urlController.dispose();
-    _mapsKeyController.dispose();
     super.dispose();
   }
 
@@ -62,42 +54,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     ref.invalidate(backendHealthProvider);
-  }
-
-  void _saveMapsApiKey() {
-    final key = _mapsKeyController.text.trim();
-    if (key.isEmpty) {
-      setState(() {
-        _mapsKeyResult =
-            'API key cannot be empty. Enter a valid Google Maps key.';
-      });
-      return;
-    }
-
-    ref.read(googleMapsApiKeyProvider.notifier).state = key;
-    setState(() {
-      _mapsKeyResult =
-          'Google Maps API key saved successfully (${key.substring(0, (key.length > 8 ? 8 : key.length))}...)';
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppTheme.surfaceCard,
-        content: Text(
-          'Google Maps API Key updated successfully',
-          style: GoogleFonts.spaceGrotesk(color: AppTheme.statusAvailable),
-        ),
-      ),
-    );
-  }
-
-  void _resetToDefaultMapsKey() {
-    _mapsKeyController.text = ApiConstants.defaultGoogleMapsApiKey;
-    ref.read(googleMapsApiKeyProvider.notifier).state =
-        ApiConstants.defaultGoogleMapsApiKey;
-    setState(() {
-      _mapsKeyResult = 'Reset to official project Google Maps API key';
-    });
   }
 
   Future<void> _refreshGpsLocation() async {
@@ -152,59 +108,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             // ==========================================
-            // 1. COMMUTE IMPACT METRICS
-            // ==========================================
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.borderContrast),
-                boxShadow: AppTheme.cardShadow,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.bolt_rounded,
-                          size: 18, color: AppTheme.brandPrimary),
-                      const SizedBox(width: 6),
-                      Text(
-                        'YOUR COMMUTE IMPACT (THIS MONTH)',
-                        style: GoogleFonts.spaceGrotesk(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.brandPrimary,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _buildImpactStat(
-                          '2.4 hrs', 'Hours Saved', AppTheme.statusAvailable),
-                      _buildVerticalDivider(),
-                      _buildImpactStat(
-                          '18', 'Jams Bypassed', AppTheme.brandCyan),
-                      _buildVerticalDivider(),
-                      _buildImpactStat(
-                          '84%', 'Crush Avoided', AppTheme.brandPrimary),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // ==========================================
-            // 2. GOOGLE MAPS PLATFORM INTEGRATION
+            // 1. GOOGLE MAPS TRANSIT & DISPLAY PREFERENCES
             // ==========================================
             _buildSectionHeader(isKannada
-                ? 'ಗೂಗಲ್ ಮ್ಯಾಪ್ಸ್ ಮತ್ತು ನ್ಯಾವಿಗೇಷನ್ ಎಂಜಿನ್'
-                : 'GOOGLE MAPS PLATFORM & NAVIGATION ENGINE'),
+                ? 'ಗೂಗಲ್ ಮ್ಯಾಪ್ಸ್ ಮತ್ತು ನಕ್ಷೆ ಪ್ರದರ್ಶನ'
+                : 'GOOGLE MAPS TRANSIT & DISPLAY PREFERENCES'),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(16),
@@ -225,7 +133,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               size: 18, color: AppTheme.brandCyan),
                           const SizedBox(width: 8),
                           Text(
-                            'Google Maps API Key',
+                            isKannada ? 'ನಕ್ಷೆ ಪ್ರದರ್ಶನ ಮೋಡ್' : 'Google Maps Transit Overlay',
                             style: GoogleFonts.spaceGrotesk(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
@@ -244,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               color: AppTheme.brandCyan.withValues(alpha: 0.4)),
                         ),
                         child: Text(
-                          'MAPS SDK LIVE',
+                          'MAPS SDK ACTIVE',
                           style: GoogleFonts.spaceGrotesk(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
@@ -256,122 +164,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Powers high-accuracy live road tiles, polyline rendering, and commuter tracking across Bengaluru BMTC corridors.',
+                    isKannada
+                        ? 'ಬೆಂಗಳೂರು ಬಿಎಂಟಿಸಿ ಮಾರ್ಗಗಳು ಮತ್ತು ಲೈವ್ ಜಿಪಿಎಸ್ ಬಸ್‌ಗಳನ್ನು ನಕ್ಷೆಯಲ್ಲಿ ವೀಕ್ಷಿಸಿ.'
+                        : 'Interactive live road tiles, polyline routing, and commuter positioning across Bengaluru BMTC corridors.',
                     style: GoogleFonts.dmSans(
                       fontSize: 11.5,
                       color: AppTheme.textSecondary,
                       height: 1.35,
                     ),
                   ),
-                  const SizedBox(height: 12),
-
-                  // API Key Field with visibility toggle
-                  TextField(
-                    controller: _mapsKeyController,
-                    obscureText: _obscureApiKey,
-                    style: GoogleFonts.spaceGrotesk(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary,
-                      letterSpacing: _obscureApiKey ? 2.0 : 0.5,
-                    ),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: AppTheme.surfaceDim,
-                      hintText: 'Enter AIzaSy... API Key',
-                      hintStyle: GoogleFonts.dmSans(
-                        color: AppTheme.textMuted,
-                        fontSize: 12.5,
-                        letterSpacing: 0,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide:
-                            const BorderSide(color: AppTheme.borderContrast),
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureApiKey
-                              ? Icons.visibility_off_rounded
-                              : Icons.visibility_rounded,
-                          size: 18,
-                          color: AppTheme.textSecondary,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _obscureApiKey = !_obscureApiKey;
-                          });
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Action Buttons for Maps Key
-                  Row(
-                    children: [
-                      ElevatedButton.icon(
-                        icon: const Icon(Icons.check_circle_rounded, size: 16),
-                        label: const Text('Save & Apply Key'),
-                        onPressed: _saveMapsApiKey,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.brandCyan,
-                          foregroundColor: AppTheme.surfaceCard,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: _resetToDefaultMapsKey,
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                        ),
-                        child: const Text('Reset Default Key'),
-                      ),
-                    ],
-                  ),
-                  if (_mapsKeyResult != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _mapsKeyResult!,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: _mapsKeyResult!.contains('success') ||
-                                _mapsKeyResult!.contains('Reset')
-                            ? AppTheme.statusAvailable
-                            : AppTheme.statusCrush,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 14),
-
-                  // Google Maps Multi-Modal Transit Layers
-                  Text(
-                    'Google Maps Transit Overlay Mode:',
-                    style: GoogleFonts.spaceGrotesk(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
                   Row(
                     children: [
                       _buildMapModeOption(
                         'GOOGLE_MAPS',
-                        'Multi-Modal (All)',
+                        isKannada ? 'ಬಹು-ಮಾದರಿ (ಎಲ್ಲ)' : 'Multi-Modal (All)',
                         Icons.hub_rounded,
                         mapMode,
                       ),
                       const SizedBox(width: 8),
                       _buildMapModeOption(
                         'BUS_ONLY',
-                        'BMTC & KSRTC',
+                        isKannada ? 'ಬಿಎಂಟಿಸಿ ಮಾತ್ರ' : 'BMTC & KSRTC',
                         Icons.directions_bus_rounded,
                         mapMode,
                       ),
@@ -857,41 +671,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         color: AppTheme.textMuted,
         letterSpacing: 0.6,
       ),
-    );
-  }
-
-  Widget _buildImpactStat(String value, String label, Color color) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: GoogleFonts.spaceGrotesk(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: GoogleFonts.dmSans(
-              fontSize: 11,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVerticalDivider() {
-    return Container(
-      width: 1,
-      height: 28,
-      margin: const EdgeInsets.symmetric(horizontal: 10),
-      color: AppTheme.borderSubtle,
     );
   }
 
