@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # Default Fleet Fallback Capacity
     DEFAULT_BUS_CAPACITY: int = 50
 
+    # Camera Edge Configuration
+    DEFAULT_CAMERA_INDEX: int = 0
+    CAMERA_BACKEND_API: str = "DSHOW"  # "DSHOW", "MSMF", or "ANY"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

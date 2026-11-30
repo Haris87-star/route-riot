@@ -27,6 +27,19 @@
 #include <Wire.h>
 
 // ==========================================
+// PHYSICAL SENSOR MODEL SELECTION
+// Mandatory: Confirm the physical sensor package with your teammate before compiling & flashing.
+// Set exactly ONE of the following to 1 based on the physical breakout in hand:
+// ==========================================
+#define SENSOR_MODEL_VL53L5CX      1   // STMicroelectronics 8x8 multizone matrix (SparkFun / Pololu / ST)
+#define SENSOR_MODEL_DUAL_VL53L1X  0   // Dual single-zone breakbeam (GY-53 / CJMCU / VL53L1X breakout)
+#define SENSOR_MODEL_ULTRASONIC    0   // Dual HC-SR04 / JSN-SR04T ultrasonic distance sensor
+
+#if (SENSOR_MODEL_VL53L5CX + SENSOR_MODEL_DUAL_VL53L1X + SENSOR_MODEL_ULTRASONIC) != 1
+  #error "Hardware Invariant: Please confirm the physical sensor model and set exactly one model flag to 1."
+#endif
+
+// ==========================================
 // CONFIGURATION
 // ==========================================
 const char* WIFI_SSID     = "Your_WiFi_SSID";

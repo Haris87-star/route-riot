@@ -109,3 +109,46 @@ class YoloCameraAdapter(BaseSensorAdapter):
             is_simulated=False,
             raw_telemetry=raw_payload
         )
+
+
+class FusedSensorFusionEngine:
+    """
+    Sensor fusion engine combining optical YOLO headcount with ToF depth confirmation.
+    Resolves camera occlusion during dense crush loads using physical depth profiles.
+    Includes zero-confidence division guard to prevent ZeroDivisionError.
+    """
+
+    @staticmethod
+    def fuse(yolo_reading: SensorReading, tof_reading: SensorReading) -> SensorReading:
+        w_yolo = max(0.0, float(yolo_reading.confidence))
+        w_tof = max(0.0, float(tof_reading.confidence))
+        total_w = w_yolo + w_tof
+
+        if total_w <= 1e-6:
+            # Fallback to equal weighting if both sensors report zero or near-zero confidence
+            fused_count = int(round((yolo_reading.passenger_count + tof_reading.passenger_count) / 2.0))
+            fused_confidence = 0.50
+            w_yolo_norm, w_tof_norm = 0.50, 0.50
+        else:
+            fused_count = int(round((yolo_reading.passenger_count * w_yolo + tof_reading.passenger_count * w_tof) / total_w))
+            fused_confidence = min(0.99, max(w_yolo, w_tof) + 0.05)
+            w_yolo_norm, w_tof_norm = round(w_yolo / total_w, 2), round(w_tof / total_w, 2)
+
+        capacity = max(1, yolo_reading.capacity if yolo_reading.capacity > 1 else tof_reading.capacity)
+        # Clamping to valid range [0, capacity]
+        fused_count = max(0, min(fused_count, capacity))
+
+        return SensorReading(
+            bus_id=yolo_reading.bus_id,
+            source=TelemetrySource.FUSED_SENSOR,
+            passenger_count=fused_count,
+            capacity=capacity,
+            confidence=fused_confidence,
+            is_simulated=bool(yolo_reading.is_simulated or tof_reading.is_simulated),
+            raw_telemetry={
+                "yolo_count": yolo_reading.passenger_count,
+                "tof_count": tof_reading.passenger_count,
+                "fusion_weights": {"w_yolo": w_yolo_norm, "w_tof": w_tof_norm},
+                "zero_confidence_fallback": total_w <= 1e-6,
+            }
+        )

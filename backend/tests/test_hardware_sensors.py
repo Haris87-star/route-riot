@@ -80,3 +80,43 @@ def test_simulated_sensor_event_and_non_negative_clamping():
     assert sim_sensor is not None
     assert sim_sensor["is_simulated"] is True
     assert sim_sensor["current_headcount"] >= 0
+
+
+def test_fused_sensor_fusion_zero_confidence_division():
+    from hardware_future.sensor_adapter import (
+        SensorReading,
+        TelemetrySource,
+        FusedSensorFusionEngine,
+    )
+
+    yolo_reading = SensorReading(
+        bus_id="BMTC_356C_VAJRA",
+        source=TelemetrySource.YOLO_CAMERA,
+        passenger_count=30,
+        capacity=50,
+        confidence=0.0,
+    )
+    tof_reading = SensorReading(
+        bus_id="BMTC_356C_VAJRA",
+        source=TelemetrySource.TOF_SENSOR,
+        passenger_count=32,
+        capacity=50,
+        confidence=0.0,
+    )
+
+    # Must NOT raise ZeroDivisionError
+    fused = FusedSensorFusionEngine.fuse(yolo_reading, tof_reading)
+    assert fused.source == TelemetrySource.FUSED_SENSOR
+    assert fused.passenger_count == 31
+    assert fused.confidence == 0.50
+    assert fused.raw_telemetry["zero_confidence_fallback"] is True
+
+    # Test weighted fusion when confidence is present
+    yolo_reading.confidence = 0.90
+    tof_reading.confidence = 0.30
+    yolo_reading.passenger_count = 40
+    tof_reading.passenger_count = 10
+    fused_weighted = FusedSensorFusionEngine.fuse(yolo_reading, tof_reading)
+    # 40 * 0.9 + 10 * 0.3 = 36 + 3 = 39 / 1.2 = 32.5 -> 32 or 33
+    assert fused_weighted.passenger_count in (32, 33)
+    assert fused_weighted.confidence > 0.90

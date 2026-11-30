@@ -58,6 +58,7 @@ class MainScaffold extends ConsumerWidget {
     final isOnlineAsync = ref.watch(backendHealthProvider);
     final isOffline = ref.watch(isOfflineProvider);
     final lastSyncTime = ref.watch(lastSyncTimeProvider);
+    ref.watch(autoReconnectionProvider);
     final activeIndex = _calculateActiveIndex(context);
 
     return Scaffold(

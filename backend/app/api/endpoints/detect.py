@@ -31,35 +31,57 @@ from backend.app.api.endpoints.stops import (
     compute_next_departures_ist,
     get_live_gps_for_route,
 )
+from backend.app.core.config import settings
 from computer_vision.detection.detector import PersonDetector, ModelLoadError
 from computer_vision.tracking.tracker import PassengerTracker
 
 logger = logging.getLogger("route_riot.backend.detect")
 router = APIRouter(prefix="/detect", tags=["Live Vision Detection"])
 
-_cv_lock = threading.Lock()
+# Fine-grained inference & tracker synchronization
+_detector_lock = threading.Lock()
+_trackers_lock = threading.Lock()
 _detector: Optional[PersonDetector] = None
-_tracker: Optional[PassengerTracker] = None
+# Entity-isolated tracker instances (keyed by bus_id or camera_source)
+_trackers_by_entity: Dict[str, PassengerTracker] = {}
 _latest_detection_state: Optional[Dict[str, Any]] = None
+_latest_detection_time: float = 0.0
 # Live real detection registry keyed by bus_id
 _live_detections_by_bus: Dict[str, Dict[str, Any]] = {}
 # Moving temporal count smoothing (median of last 3 detections per bus to prevent single-frame flickering)
 _smoothed_counts: Dict[str, Any] = {}
+_warmup_event = threading.Event()
+_is_warming_up: bool = False
+
+
+def _get_entity_tracker(entity_id: str) -> PassengerTracker:
+    """Returns an isolated PassengerTracker instance for the specific vehicle or camera."""
+    clean_id = entity_id.strip() if entity_id else "DEFAULT_ENTITY"
+    with _trackers_lock:
+        if clean_id not in _trackers_by_entity:
+            _trackers_by_entity[clean_id] = PassengerTracker(max_lost_frames=15, max_distance_pixels=100.0)
+        return _trackers_by_entity[clean_id]
 
 
 def warmup_vision_engine() -> None:
-    """Loads YOLO model once at backend boot and warms up weights."""
+    """Loads YOLO model once at backend boot and warms up weights asynchronously without blocking health/API requests."""
+    global _is_warming_up
+    _is_warming_up = True
     try:
-        det, _ = _get_vision_engine()
+        det, _ = _get_vision_engine("WARMUP")
         dummy = np.zeros((384, 384, 3), dtype=np.uint8)
-        det.detect(dummy)
+        with _detector_lock:
+            det.detect(dummy)
         logger.info(f"YOLO vision engine pre-warmed on device: {det.device} (Weights: {Path(det.model_path).name})")
     except Exception as exc:
         logger.warning(f"Vision engine pre-warm notice: {exc}")
+    finally:
+        _is_warming_up = False
+        _warmup_event.set()
 
 
 def get_inference_worker_status() -> Dict[str, Any]:
-    """Returns inference engine readiness and hardware acceleration state."""
+    """Returns inference engine readiness and hardware acceleration state without blocking on inference locks."""
     global _detector
     if _detector is not None:
         return {
@@ -69,7 +91,7 @@ def get_inference_worker_status() -> Dict[str, Any]:
             "imgsz": _detector.imgsz,
         }
     return {
-        "status": "lazy_standby",
+        "status": "warming_up" if _is_warming_up else "ready",
         "device": "auto",
         "model": "yolo26n.pt",
         "imgsz": 384,
@@ -82,25 +104,26 @@ def _normalize_route(route_id: Optional[str]) -> str:
     return route_id.strip().upper().replace("-", "").replace(" ", "")
 
 
-def _get_vision_engine() -> tuple[PersonDetector, PassengerTracker]:
-    """Lazily loads real YOLO26n (or YOLO11n fallback) weights and tracker."""
-    global _detector, _tracker
+def _get_vision_engine(entity_id: str = "DEFAULT") -> tuple[PersonDetector, PassengerTracker]:
+    """Lazily loads real YOLO26n weights (shared) and returns isolated tracker for the target entity."""
+    global _detector
     if _detector is None:
-        root_dir = Path(__file__).resolve().parents[4]
-        cv_dir = root_dir / "computer_vision"
-        yolo26 = cv_dir / "yolo26n.pt"
-        yolo11 = cv_dir / "yolo11n.pt"
-        model_path = str(yolo26) if yolo26.is_file() else (str(yolo11) if yolo11.is_file() else "yolo11n.pt")
-        try:
-            import torch
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-        except Exception:
-            dev = "cpu"
-        logger.info(f"Initializing live YOLO PersonDetector using weights: {model_path} on {dev} (imgsz=384)")
-        _detector = PersonDetector(model_path=model_path, conf_threshold=0.45, iou_threshold=0.45, imgsz=384, device=dev)
-    if _tracker is None:
-        _tracker = PassengerTracker(max_lost_frames=15, max_distance_pixels=100.0)
-    return _detector, _tracker
+        with _detector_lock:
+            if _detector is None:
+                root_dir = Path(__file__).resolve().parents[4]
+                cv_dir = root_dir / "computer_vision"
+                yolo26 = cv_dir / "yolo26n.pt"
+                yolo11 = cv_dir / "yolo11n.pt"
+                model_path = str(yolo26) if yolo26.is_file() else (str(yolo11) if yolo11.is_file() else "yolo11n.pt")
+                try:
+                    import torch
+                    dev = "cuda" if torch.cuda.is_available() else "cpu"
+                except Exception:
+                    dev = "cpu"
+                logger.info(f"Initializing live YOLO PersonDetector using weights: {model_path} on {dev} (imgsz=384)")
+                _detector = PersonDetector(model_path=model_path, conf_threshold=0.45, iou_threshold=0.45, imgsz=384, device=dev)
+    tracker = _get_entity_tracker(entity_id)
+    return _detector, tracker
 
 
 class FrameDetectRequest(BaseModel):
@@ -116,7 +139,7 @@ class FrameDetectRequest(BaseModel):
     conf_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
     iou_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
     persist: bool = Field(default=True, description="Persist real detected occupancy to SQLite")
-    include_annotated_image: bool = Field(default=True, description="Whether to include base64 JPEG with YOLO bounding boxes")
+    include_annotated_image: bool = Field(default=False, description="Whether to include base64 JPEG with YOLO bounding boxes (default False for high-FPS throughput)")
 
 
 class CameraSnapshotRequest(BaseModel):
@@ -130,7 +153,7 @@ class CameraSnapshotRequest(BaseModel):
     capacity: int = Field(default=55, ge=1, le=300)
     conf_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
     iou_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
-    include_annotated_image: bool = Field(default=True, description="Include base64 annotated image with YOLO bounding boxes")
+    include_annotated_image: bool = Field(default=False, description="Include base64 annotated image with YOLO bounding boxes (default False)")
 
 
 class TrackingControlRequest(BaseModel):
@@ -144,7 +167,7 @@ class TrackingControlRequest(BaseModel):
     capacity: int = Field(default=55, ge=1, le=300)
     conf_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
     iou_threshold: float = Field(default=0.45, ge=0.10, le=0.95)
-    interval_seconds: float = Field(default=1.5, ge=0.5, le=10.0)
+    interval_seconds: float = Field(default=0.20, ge=0.04, le=10.0, description="Tracking sampling interval. Default 0.20s (5 FPS) based on sub-15ms CUDA inference.")
 
 
 def _resolve_camera_source(camera_source: str) -> Any:
@@ -165,51 +188,89 @@ def _resolve_camera_source(camera_source: str) -> Any:
 
 _active_camera_lock = threading.Lock()
 _active_cameras: Dict[Any, tuple[cv2.VideoCapture, float]] = {}
+_device_cache_lock = threading.Lock()
+_verified_camera_device: Optional[tuple[str, int, int]] = None
 
 
 def _open_camera(source: Any) -> cv2.VideoCapture:
-    src_str = str(source).lower()
-    if isinstance(source, int) or src_str in ("auto", "inbuilt", "external", "droidcam", "0", "1", "2", "3"):
-        if src_str == "auto":
-            candidates = [2, 1, 3, 0]
-        elif src_str in ("1", "droidcam"):
-            candidates = [1]
-        elif src_str in ("external", "usb"):
-            # External camera probes physical external USB webcams [3, 4] or DroidCam [1]; strictly NEVER laptop webcam [2]
-            candidates = [3, 4, 1]
-        elif src_str in ("0", "inbuilt", "webcam", "laptop"):
-            # Laptop Inbuilt Camera: on this Windows PC Device 2 is the Integrated Webcam (1280x720 HD), fallback 0
-            candidates = [2, 0]
-        elif isinstance(source, int):
-            if source == 0:
-                candidates = [2, 0]
-            elif source == 2:
-                candidates = [3, 4, 1]
-            elif source == 1:
-                candidates = [1]
-            else:
-                candidates = [source]
-        else:
-            candidates = [2, 0]
+    """
+    Configurable camera driver opening with device caching.
+    Avoids repeatedly probing multiple Windows camera drivers across API loops.
+    """
+    global _verified_camera_device
+    src_str = str(source).strip().lower()
 
-        for idx in candidates:
-            for api in (cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY):
+    # Determine backend API preference (Windows default DirectShow CAP_DSHOW avoids driver hang)
+    backend_pref = getattr(settings, "CAMERA_BACKEND_API", "DSHOW").upper()
+    primary_api = cv2.CAP_DSHOW if backend_pref == "DSHOW" else (cv2.CAP_MSMF if backend_pref == "MSMF" else cv2.CAP_ANY)
+
+    # 1. If we have a verified working cached device for this source, open directly in <20ms
+    with _device_cache_lock:
+        if _verified_camera_device is not None:
+            cached_src, cached_idx, cached_api = _verified_camera_device
+            if cached_src == src_str or src_str in ("auto", "default", "inbuilt"):
                 try:
-                    cap = cv2.VideoCapture(idx, api)
+                    cap = cv2.VideoCapture(cached_idx, cached_api)
                     if cap.isOpened():
-                        test_frame = None
-                        for _ in range(3):
-                            ret, frame = cap.read()
-                            if ret and frame is not None and frame.size > 0:
-                                test_frame = frame
-                        if test_frame is not None and test_frame.size > 0:
-                            logger.info(f"Connected to camera device index {idx} ({test_frame.shape[1]}x{test_frame.shape[0]}) via {api}")
+                        ret, test_frame = cap.read()
+                        if ret and test_frame is not None and test_frame.size > 0:
                             return cap
-                        cap.release()
+                    cap.release()
                 except Exception:
                     pass
-        return cv2.VideoCapture(source if isinstance(source, int) else 0)
-    return cv2.VideoCapture(source)
+
+    # 2. Check if source is a numeric device or URL
+    if src_str.isdigit():
+        target_idx = int(src_str)
+        try:
+            cap = cv2.VideoCapture(target_idx, primary_api)
+            if cap.isOpened():
+                ret, test_frame = cap.read()
+                if ret and test_frame is not None and test_frame.size > 0:
+                    with _device_cache_lock:
+                        _verified_camera_device = (src_str, target_idx, primary_api)
+                    return cap
+                cap.release()
+        except Exception:
+            pass
+        return cv2.VideoCapture(target_idx)
+
+    # 3. If stream URL (http/rtsp), open directly without device probing
+    if src_str.startswith("http") or src_str.startswith("rtsp"):
+        return cv2.VideoCapture(source)
+
+    # 4. Resolve candidate index from settings or standard device aliases
+    cfg_idx = getattr(settings, "DEFAULT_CAMERA_INDEX", 0)
+    if src_str == "auto":
+        candidates = [cfg_idx, 2, 1, 0]
+    elif src_str in ("1", "droidcam"):
+        candidates = [1]
+    elif src_str in ("external", "usb"):
+        candidates = [3, 4, 1]
+    elif src_str in ("0", "inbuilt", "webcam", "laptop"):
+        candidates = [cfg_idx if cfg_idx != 0 else 2, 0]
+    else:
+        candidates = [cfg_idx, 0]
+
+    seen = set()
+    unique_candidates = [c for c in candidates if not (c in seen or seen.add(c))]
+
+    # Probing candidate list with primary API only
+    for idx in unique_candidates:
+        try:
+            cap = cv2.VideoCapture(idx, primary_api)
+            if cap.isOpened():
+                ret, test_frame = cap.read()
+                if ret and test_frame is not None and test_frame.size > 0:
+                    logger.info(f"Connected to camera device index {idx} ({test_frame.shape[1]}x{test_frame.shape[0]}) via {primary_api}")
+                    with _device_cache_lock:
+                        _verified_camera_device = (src_str, idx, primary_api)
+                    return cap
+                cap.release()
+        except Exception:
+            pass
+
+    return cv2.VideoCapture(cfg_idx)
 
 
 class BackgroundCameraReader:
@@ -218,13 +279,14 @@ class BackgroundCameraReader:
         self.source = source
         self.cap = _open_camera(source)
         self.frame: Optional[np.ndarray] = None
+        self.last_frame_ts: float = 0.0
         self.last_access = time.time()
         self.running = True
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._capture_loop, daemon=True)
         self.thread.start()
-        # Wait up to 1.0s for initial frame
-        for _ in range(20):
+        # Wait up to 0.8s for initial frame
+        for _ in range(16):
             if self.frame is not None:
                 break
             time.sleep(0.05)
@@ -235,18 +297,23 @@ class BackgroundCameraReader:
                 break
             try:
                 ret, frame = self.cap.read()
+                now = time.time()
                 if ret and frame is not None and frame.size > 0:
                     with self.lock:
                         self.frame = frame
+                        self.last_frame_ts = now
                 else:
                     time.sleep(0.01)
             except Exception:
                 time.sleep(0.02)
 
     def get_latest_frame(self) -> Optional[np.ndarray]:
+        """Returns latest fresh frame. Rejects stale frames (> 3.0s old)."""
         self.last_access = time.time()
         with self.lock:
-            return self.frame.copy() if self.frame is not None else None
+            if self.frame is not None and (time.time() - self.last_frame_ts <= 3.0):
+                return self.frame.copy()
+            return None
 
     def release(self):
         self.running = False
@@ -367,23 +434,27 @@ def _run_live_inference(
 
     h, w = frame.shape[:2]
 
-    with _cv_lock:
-        try:
-            detector, tracker = _get_vision_engine()
-        except ModelLoadError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"YOLO model initialization failed: {exc}",
-            )
+    try:
+        detector, tracker = _get_vision_engine(bus_id)
+    except ModelLoadError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"YOLO model initialization failed: {exc}",
+        )
 
-        detector.conf_threshold = conf_threshold
-        detector.iou_threshold = iou_threshold
+    detector.conf_threshold = conf_threshold
+    detector.iou_threshold = iou_threshold
 
+    # Fine-grained locking: Only PyTorch/CUDA model forward pass acquires detector lock
+    with _detector_lock:
         t0 = time.perf_counter()
         raw_detections, _ = detector.detect(frame)
-        matched = tracker.update_from_detections(raw_detections)
         inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         model_filename = Path(detector.model_path).name
+
+    # Entity-isolated tracker update runs outside detector lock
+    with _trackers_lock:
+        matched = tracker.update_from_detections(raw_detections)
 
     raw_count = len(matched)
     # Temporal smoothing across last 3 detections to eliminate single-frame dropouts
@@ -418,21 +489,31 @@ def _run_live_inference(
             "centroid": [int(det.centroid[0]), int(det.centroid[1])],
         })
 
-    # Persist real live count to SQLite operational state (throttled to 1.5s unless count changes for max FPS)
+    # Decoupled non-blocking persistence to SQLite (background worker prevents database I/O latency)
     if persist:
         now_persist = time.time()
         last_p = _last_db_persist.get(bus_id)
         if last_p is None or (now_persist - last_p[0] >= 1.5) or (last_p[1] != passenger_count):
-            occ_req = OccupancyCreateRequest(
-                bus_id=bus_id,
-                source=source_tag,
-                passenger_count=passenger_count,
-                capacity=capacity,
-                occupancy_percentage=occupancy_pct,
-                timestamp=datetime.now(timezone.utc),
-            )
-            occupancy_service.process_occupancy_update(db, occ_req)
             _last_db_persist[bus_id] = (now_persist, passenger_count)
+            def _async_db_sync(b_id: str, s_tag: str, p_cnt: int, cap: int, occ_p: float):
+                try:
+                    with SessionLocal() as async_db:
+                        occ_req = OccupancyCreateRequest(
+                            bus_id=b_id,
+                            source=s_tag,
+                            passenger_count=p_cnt,
+                            capacity=cap,
+                            occupancy_percentage=occ_p,
+                            timestamp=datetime.now(timezone.utc),
+                        )
+                        occupancy_service.process_occupancy_update(async_db, occ_req)
+                except Exception as exc:
+                    logger.debug(f"Async persistence notice: {exc}")
+            threading.Thread(
+                target=_async_db_sync,
+                args=(bus_id, source_tag, passenger_count, capacity, occupancy_pct),
+                daemon=True,
+            ).start()
 
     # Execute real trained BMTC XGBoost ML demand prediction with 2.5s caching for repetitive frames
     now_ts = time.time()
@@ -498,6 +579,8 @@ def _run_live_inference(
         "prediction": pred_dict,
         "timestamp": now_iso,
     }
+    global _latest_detection_time
+    _latest_detection_time = time.time()
     _latest_detection_state = result
     _live_detections_by_bus[bus_id] = result
     return result
@@ -544,6 +627,8 @@ def detect_live_frame(req: FrameDetectRequest, db: Session = Depends(get_db)):
         ok, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 50])
         if ok:
             result["annotated_image_base64"] = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+    else:
+        result["annotated_image_base64"] = None
 
     return result
 
@@ -569,7 +654,7 @@ def detect_from_camera_snapshot(req: CameraSnapshotRequest, db: Session = Depend
     if frame is None or frame.size == 0:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Camera '{req.camera_source}' opened but failed to return a valid video frame.",
+            detail=f"Camera '{req.camera_source}' opened but failed to return a fresh video frame (or stream timed out).",
         )
 
     cam_str = str(req.camera_source).lower()
@@ -621,6 +706,8 @@ def detect_from_camera_snapshot(req: CameraSnapshotRequest, db: Session = Depend
         ok, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 50])
         if ok:
             result["annotated_image_base64"] = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+    else:
+        result["annotated_image_base64"] = None
 
     t_end = time.perf_counter()
     result["timing_breakdown"] = {
@@ -803,32 +890,40 @@ def get_video_tracking_status():
 
 @router.get("/video-feed", summary="Live MJPEG Video Stream with Real-Time YOLO Overlays")
 def live_video_feed(camera_source: str = "inbuilt"):
-    """Streams live MJPEG frames with real YOLO person detection bounding boxes."""
+    """
+    Streams live MJPEG frames with real-time bounding box overlays.
+    Decoupled preview: Uses background camera reader at 30 FPS without re-running heavy
+    YOLO forward passes on every streaming video frame.
+    """
     def frame_generator():
         source = _resolve_camera_source(camera_source)
-        cap = _open_camera(source)
-        if not cap.isOpened():
+        reader = _get_active_camera_reader(source)
+        if not reader.cap.isOpened():
             return
         try:
             while True:
-                ret, frame = cap.read()
-                if not ret or frame is None:
-                    break
-                detector, tracker = _get_vision_engine()
-                raw_dets, _ = detector.detect(frame)
-                matched = tracker.update_from_detections(raw_dets)
-                for det in matched:
-                    x1, y1, x2, y2 = det.bbox
-                    cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), (255, 102, 0), 2)
-                    label = f"ID #{det.track_id or '-'} {int(det.confidence * 100)}%"
-                    cv2.putText(frame, label, (int(x1), max(16, int(y1) - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 102, 0), 2)
-                ok, jpeg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                frame = reader.get_latest_frame()
+                if frame is None:
+                    time.sleep(0.02)
+                    continue
+
+                # Overlay cached latest detections without blocking the preview stream
+                latest = _latest_detection_state
+                if latest and latest.get("detections"):
+                    for det in latest["detections"]:
+                        x1, y1, x2, y2 = det.get("bbox", [0, 0, 0, 0])
+                        cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), (255, 102, 0), 2)
+                        label = f"ID #{det.get('track_id') or '-'} {int(det.get('confidence', 0.8) * 100)}%"
+                        cv2.putText(frame, label, (int(x1), max(16, int(y1) - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 102, 0), 1)
+
+                ok, jpeg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 65])
                 if not ok:
                     continue
                 yield (b"--frame\r\n"
                        b"Content-Type: image/jpeg\r\n\r\n" + jpeg.tobytes() + b"\r\n")
-        finally:
-            cap.release()
+                time.sleep(0.033)  # ~30 FPS smooth preview
+        except Exception:
+            pass
 
     return StreamingResponse(frame_generator(), media_type="multipart/x-mixed-replace; boundary=frame")
 
@@ -844,7 +939,7 @@ def register_external_occupancy_update(
     route_id: Optional[str] = None,
 ):
     """Registers an external occupancy reading (from edge CV pipeline or sensor) into in-memory live tracking state."""
-    global _latest_detection_state
+    global _latest_detection_state, _latest_detection_time
     norm_route = _normalize_route(route_id) or "356C"
     entry = {
         "has_live_detection": True,
@@ -892,16 +987,32 @@ def register_external_occupancy_update(
     except Exception:
         pass
 
+    _latest_detection_time = time.time()
     _latest_detection_state = entry
     _live_detections_by_bus[bus_id] = entry
 
 
 @router.get("/latest", summary="Retrieve Latest Real Live Detection Telemetry")
 def get_latest_live_detection(db: Session = Depends(get_db)):
-    """Returns the latest real YOLO detection + ML prediction, or explicit awaiting status if no camera has run yet."""
-    global _latest_detection_state
+    """
+    Returns the latest real YOLO detection + ML prediction.
+    Prevents stale frames from being falsely reported as active live detections.
+    """
+    global _latest_detection_state, _latest_detection_time
+    now = time.time()
+
     if _latest_detection_state is not None:
-        return _latest_detection_state
+        age_seconds = round(now - _latest_detection_time, 1) if _latest_detection_time > 0 else 999.0
+        # If older than 15s and tracking loop is not actively running, flag as stale / last-known
+        is_live = age_seconds < 15.0 and (_is_tracking_active or age_seconds < 5.0)
+        state = dict(_latest_detection_state)
+        state["is_live"] = is_live
+        state["age_seconds"] = age_seconds
+        if not is_live:
+            state["has_live_detection"] = False
+            state["status"] = "LAST_KNOWN_OFFLINE"
+            state["message"] = f"Camera currently inactive. Showing last known detection from {int(age_seconds)}s ago."
+        return state
 
     # Check database for latest persisted live occupancy reading
     from backend.app.models.occupancy import LatestOccupancy

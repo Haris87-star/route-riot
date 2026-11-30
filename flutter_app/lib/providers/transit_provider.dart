@@ -61,6 +61,28 @@ final lastSyncTimeProvider = Provider<DateTime?>((ref) {
   return repo.lastSyncTimestamp;
 });
 
+/// Automatic Background Reconnection Loop
+/// When offline, periodically probes health every 8 seconds and invalidates stale caches on reconnect
+final autoReconnectionProvider = StreamProvider<bool>((ref) async* {
+  final repo = ref.watch(transitRepositoryProvider);
+  while (true) {
+    await Future.delayed(const Duration(seconds: 8));
+    if (repo.isOffline) {
+      final isBack = await repo.pingBackend();
+      if (isBack) {
+        ref.invalidate(backendHealthProvider);
+        ref.invalidate(fleetStatusProvider);
+        ref.invalidate(routesProvider);
+        yield true;
+      } else {
+        yield false;
+      }
+    } else {
+      yield true;
+    }
+  }
+});
+
 // ==========================================
 // 2. KANNADA BILINGUAL REGIONAL WAYFINDING
 // ==========================================
