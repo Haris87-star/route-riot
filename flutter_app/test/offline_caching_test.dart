@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:route_riot/services/api_client.dart';
 import 'package:route_riot/services/transit_repository.dart';
-import 'package:route_riot/models/bus_status_model.dart';
 
 class MockApiClient extends ApiClient {
   bool shouldFail = false;

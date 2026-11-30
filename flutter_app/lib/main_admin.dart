@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:camera/camera.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/constants/api_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/transit_provider.dart';
 import 'services/api_client.dart';
@@ -44,15 +46,22 @@ class AdminVisionScreen extends StatelessWidget {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   bool initialKannada = false;
+  String? initialBaseUrl;
   try {
     final prefs = await SharedPreferences.getInstance();
     initialKannada = prefs.getBool(KannadaModeNotifier.prefKey) ?? false;
+    initialBaseUrl = prefs.getString(BaseUrlNotifier.prefKey);
   } catch (_) {}
+
+  final defaultUrl = (initialBaseUrl != null && initialBaseUrl.trim().isNotEmpty)
+      ? initialBaseUrl.trim()
+      : ApiConstants.defaultBaseUrl;
 
   runApp(
     ProviderScope(
       overrides: [
         kannadaModeProvider.overrideWith((ref) => KannadaModeNotifier(initialKannada)),
+        baseUrlConfigProvider.overrideWith((ref) => BaseUrlNotifier(defaultUrl)),
         apiClientProvider.overrideWith((ref) {
           final baseUrl = ref.watch(baseUrlConfigProvider);
           return ApiClient(
@@ -123,6 +132,15 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
   void initState() {
     super.initState();
     _currentTabIndex = widget.initialTabIndex;
+  }
+
+  void _openAdminSettingsModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => const AdminSettingsSheet(),
+    );
   }
 
   @override
@@ -223,17 +241,22 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded, size: 20, color: AppTheme.brandPrimary),
-                    tooltip: 'Refresh',
+                    tooltip: isKannada ? 'ನವೀಕರಿಸಿ' : 'Refresh',
                     onPressed: () {
                       ref.invalidate(fleetStatusProvider);
                       ref.invalidate(backendHealthProvider);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          duration: Duration(seconds: 1),
-                          content: Text('Updated live status'),
+                        SnackBar(
+                          duration: const Duration(seconds: 1),
+                          content: Text(isKannada ? 'ಸ್ಥಿತಿ ನವೀಕರಿಸಲಾಗಿದೆ' : 'Updated live status'),
                         ),
                       );
                     },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined, size: 20, color: AppTheme.brandPrimary),
+                    tooltip: isKannada ? 'ನಿರ್ವಾಹಕ ಗೇಟ್‌ವೇ ಮತ್ತು ಸಂಯೋಜನೆಗಳು' : 'Admin Gateway & Settings',
+                    onPressed: () => _openAdminSettingsModal(context),
                   ),
                 ],
               ),
@@ -2596,17 +2619,398 @@ class _AdminPredictionTabState extends ConsumerState<AdminPredictionTab> {
 // ============================================================================
 // TAB 4: DATABASE & BACKEND SERVER CONSOLE
 // ============================================================================
-class AdminDatabaseBackendTab extends ConsumerWidget {
+class AdminDatabaseBackendTab extends ConsumerStatefulWidget {
   const AdminDatabaseBackendTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminDatabaseBackendTab> createState() => _AdminDatabaseBackendTabState();
+}
+
+class _AdminDatabaseBackendTabState extends ConsumerState<AdminDatabaseBackendTab> {
+  late TextEditingController _urlController;
+  bool _isTesting = false;
+  bool? _testSuccess;
+  String? _testMessage;
+
+  bool _isProbing = false;
+  Map<String, String>? _probedStatuses;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: ref.read(baseUrlConfigProvider));
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _testConnection() async {
+    final rawUrl = _urlController.text.trim();
+    if (rawUrl.isEmpty) {
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'Please enter a valid URL';
+      });
+      return;
+    }
+
+    setState(() {
+      _isTesting = true;
+      _testSuccess = null;
+      _testMessage = null;
+    });
+
+    final sw = Stopwatch()..start();
+    try {
+      final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 3),
+          receiveTimeout: const Duration(seconds: 3),
+        ),
+      );
+      final res = await dio.get('$cleanUrl/health');
+      sw.stop();
+
+      if (res.statusCode == 200) {
+        final data = res.data;
+        final dev = data is Map ? (data['services']?['model_device'] ?? 'API Ready') : 'API Ready';
+        final uptime = data is Map ? (data['uptime_seconds']?.toString() ?? '') : '';
+        setState(() {
+          _isTesting = false;
+          _testSuccess = true;
+          _testMessage = '200 OK • Device: $dev • Latency: ${sw.elapsedMilliseconds}ms${uptime.isNotEmpty ? ' • Up: ${uptime}s' : ''}';
+        });
+      } else {
+        setState(() {
+          _isTesting = false;
+          _testSuccess = false;
+          _testMessage = 'HTTP ${res.statusCode}: ${res.statusMessage}';
+        });
+      }
+    } catch (e) {
+      sw.stop();
+      String errStr = e.toString();
+      if (e is DioException) {
+        if (e.type == DioExceptionType.connectionTimeout) {
+          errStr = 'Connection timed out (3s). Verify phone & PC are on Wi-Fi subnet 10.171.237.x';
+        } else if (e.type == DioExceptionType.connectionError) {
+          errStr = 'Connection refused. Ensure backend daemon is running on port 8000.';
+        } else {
+          errStr = e.message ?? e.toString();
+        }
+      }
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testMessage = errStr;
+      });
+    }
+  }
+
+  Future<void> _saveAndConnect() async {
+    final rawUrl = _urlController.text.trim();
+    if (rawUrl.isEmpty) return;
+
+    final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+    await ref.read(baseUrlConfigProvider.notifier).setUrl(cleanUrl);
+
+    // Refresh all transit providers immediately
+    ref.invalidate(backendHealthProvider);
+    ref.invalidate(fleetStatusProvider);
+    ref.invalidate(routesProvider);
+    ref.invalidate(fleetOperationsProvider);
+
+    if (mounted) {
+      final isKannada = ref.read(kannadaModeProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.surfaceCard,
+          content: Text(
+            isKannada
+                ? 'ಗೇಟ್‌ವೇ ಬದಲಾಯಿಸಲಾಗಿದೆ: $cleanUrl. ಮರುಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
+                : 'Gateway updated to $cleanUrl. Reconnecting live telemetry...',
+            style: const TextStyle(color: AppTheme.textPrimary),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      _testConnection();
+    }
+  }
+
+  Future<void> _probeAllEndpoints() async {
+    final baseUrl = ref.read(baseUrlConfigProvider);
+    setState(() {
+      _isProbing = true;
+      _probedStatuses = {};
+    });
+
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 2),
+        receiveTimeout: const Duration(seconds: 2),
+      ),
+    );
+
+    final endpoints = [
+      '/health',
+      '/bus-status',
+      '/routes',
+      '/analytics/summary',
+      '/sensors/status',
+    ];
+
+    final results = <String, String>{};
+    for (final ep in endpoints) {
+      final sw = Stopwatch()..start();
+      try {
+        final res = await dio.get('$baseUrl$ep');
+        sw.stop();
+        results[ep] = '${res.statusCode} OK (${sw.elapsedMilliseconds}ms)';
+      } catch (e) {
+        sw.stop();
+        results[ep] = 'OFFLINE';
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _isProbing = false;
+        _probedStatuses = results;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isKannada = ref.watch(kannadaModeProvider);
     final baseUrl = ref.watch(baseUrlConfigProvider);
+    final isOnlineAsync = ref.watch(backendHealthProvider);
+    final fleetAsync = ref.watch(fleetStatusProvider);
+    final routesAsync = ref.watch(routesProvider);
+    final lastSync = ref.watch(lastSyncTimeProvider);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Database Stats Card
+        // 1. BACKEND GATEWAY CONFIGURATION CARD
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceCard,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.brandPrimary, width: 1.2),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.router_rounded, size: 18, color: AppTheme.brandPrimary),
+                      const SizedBox(width: 8),
+                      Text(
+                        isKannada ? 'ಬ್ಯಾಕೆಂಡ್ ಗೇಟ್‌ವೇ ಕಾನ್ಫಿಗರೇಶನ್' : 'BACKEND GATEWAY CONFIGURATION',
+                        style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.brandPrimary),
+                      ),
+                    ],
+                  ),
+                  isOnlineAsync.when(
+                    data: (online) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: (online ? AppTheme.statusAvailable : AppTheme.statusCrush).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: online ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            online ? (isKannada ? 'ಆನ್‌ಲೈನ್ (200 OK)' : 'ONLINE (200 OK)') : (isKannada ? 'ಆಫ್‌ಲೈನ್' : 'OFFLINE'),
+                            style: GoogleFonts.spaceGrotesk(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: online ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    loading: () => const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.brandPrimary),
+                    ),
+                    error: (_, __) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: AppTheme.statusCrush.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4)),
+                      child: Text(isKannada ? 'ಆಫ್‌ಲೈನ್' : 'OFFLINE', style: GoogleFonts.spaceGrotesk(fontSize: 10, fontWeight: FontWeight.w800, color: AppTheme.statusCrush)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                isKannada
+                    ? 'ಫಾಸ್ಟ್‌ಎಪಿಐ ಬ್ಯಾಕೆಂಡ್ ವಿಳಾಸವನ್ನು ಹೊಂದಿಸಿ (ಲ್ಯಾಪ್‌ಟಾಪ್ Wi-Fi IP). ಇದು ಎಲ್ಲ ಕ್ಯಾಮೆರಾ, ಸೆನ್ಸರ್, ಮುನ್ಸೂಚನೆ ಕರೆಗಳಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.'
+                    : 'Configure the FastAPI backend address (laptop Wi-Fi IP). Powers all camera detection, ToF sensors, and prediction APIs.',
+                style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _urlController,
+                style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: isKannada ? 'ಬ್ಯಾಕೆಂಡ್ URL' : 'Backend URL',
+                  labelStyle: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted),
+                  hintText: 'http://10.171.237.225:8000',
+                  prefixIcon: const Icon(Icons.dns_rounded, size: 18, color: AppTheme.brandPrimary),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear_rounded, size: 16),
+                    onPressed: () => _urlController.clear(),
+                  ),
+                  filled: true,
+                  fillColor: AppTheme.surfaceHigh,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.brandPrimary, width: 1.5)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Preset Chips
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Text(
+                      isKannada ? 'ಪೂರ್ವನಿಯೋಜನೆಗಳು:' : 'Presets:',
+                      style: GoogleFonts.dmSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      label: Text('10.171.237.225 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: AppTheme.surfaceHigh,
+                      onPressed: () {
+                        _urlController.text = 'http://10.171.237.225:8000';
+                        _testConnection();
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      label: Text('10.0.2.2 (Emulator)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: AppTheme.surfaceHigh,
+                      onPressed: () {
+                        _urlController.text = 'http://10.0.2.2:8000';
+                        _testConnection();
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      label: Text('127.0.0.1 (Localhost)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: AppTheme.surfaceHigh,
+                      onPressed: () {
+                        _urlController.text = 'http://127.0.0.1:8000';
+                        _testConnection();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              if (_testMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: (_testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: (_testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush).withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _testSuccess == true ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                        size: 16,
+                        color: _testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _testMessage!,
+                          style: GoogleFonts.dmSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: _isTesting
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.network_check_rounded, size: 14),
+                      label: Text(isKannada ? 'ಸಂಪರ್ಕ ಪರೀಕ್ಷಿಸಿ' : 'Test Connection'),
+                      onPressed: _isTesting ? null : _testConnection,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        side: const BorderSide(color: AppTheme.brandPrimary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.cloud_done_rounded, size: 14),
+                      label: Text(isKannada ? 'ಉಳಿಸಿ & ಸಂಪರ್ಕಿಸಿ' : 'Save & Connect'),
+                      onPressed: _saveAndConnect,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.brandPrimary,
+                        foregroundColor: AppTheme.textInverse,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (lastSync != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${isKannada ? 'ಕೊನೆಯ ಯಶಸ್ವಿ ಸಿಂಕ್' : 'Last successful backend sync'}: ${lastSync.toLocal().toString().split('.').first}',
+                  style: GoogleFonts.dmSans(fontSize: 10.5, color: AppTheme.textMuted),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 2. DYNAMIC DATABASE & REGISTRY STATE
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -2620,42 +3024,78 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('SQLITE DATABASE (route_riot.db)', style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+                  Text(
+                    isKannada ? 'ಡೇಟಾಬೇಸ್ ಮತ್ತು ಟೆಲಿಮೆಟ್ರಿ ರಿಜಿಸ್ಟ್ರಿ' : 'SQLITE DATABASE & TELEMETRY REGISTRY',
+                    style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                  ),
                   const Icon(Icons.storage_rounded, size: 18, color: AppTheme.brandPrimary),
                 ],
               ),
               const SizedBox(height: 8),
-              _buildDbRow('buses (Transit Fleet)', '14 Records'),
-              _buildDbRow('routes (Arterial Corridors)', '12 Records'),
-              _buildDbRow('occupancy_logs (YOLO Telemetry)', '1,480 Records'),
-              _buildDbRow('predictions (ML Forecasts)', '420 Records'),
-              _buildDbRow('sensor_events (ToF Sensor Stream)', '3,840 Records'),
+              _buildDbRow(
+                isKannada ? 'ಸಕ್ರಿಯ ವಾಹನಗಳು (ಬಸ್‌ಗಳು)' : 'buses (Active Transit Fleet)',
+                fleetAsync.when(
+                  data: (f) => '${f.length} ${isKannada ? 'ರೆಕಾರ್ಡ್‌ಗಳು (ಲೈವ್)' : 'Live Records'}',
+                  loading: () => isKannada ? 'ಲೋಡ್ ಆಗುತ್ತಿದೆ...' : 'Loading...',
+                  error: (_, __) => isKannada ? 'ಲಭ್ಯವಿಲ್ಲ' : 'Unavailable',
+                ),
+              ),
+              _buildDbRow(
+                isKannada ? 'ಮಾರ್ಗಗಳು (ಅಧಿಕೃತ ಕಾರಿಡಾರ್‌ಗಳು)' : 'routes (Arterial Corridors)',
+                routesAsync.when(
+                  data: (r) => '${r.length} ${isKannada ? 'ಕಾರಿಡಾರ್‌ಗಳು' : 'Corridors'}',
+                  loading: () => isKannada ? 'ಲೋಡ್ ಆಗುತ್ತಿದೆ...' : 'Loading...',
+                  error: (_, __) => isKannada ? 'ಲಭ್ಯವಿಲ್ಲ' : 'Unavailable',
+                ),
+              ),
+              _buildDbRow(
+                isKannada ? 'ಡೇಟಾಬೇಸ್ ಎಂಜಿನ್' : 'Database Engine',
+                'SQLite 3 (route_riot.db)',
+              ),
+              _buildDbRow(
+                isKannada ? 'ಕನೆಕ್ಷನ್ ಪ್ರೋಟೋಕಾಲ್' : 'Connection Protocol',
+                'SQLAlchemy ORM + REST',
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.cleaning_services_rounded, size: 14),
-                      label: const Text('Flush Stale Logs'),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Flushed expired telemetry records (>24h).')),
-                        );
+                      label: Text(isKannada ? 'ಕ್ಯಾಶ್ ತೆರವುಗೊಳಿಸಿ' : 'Flush Local Cache'),
+                      onPressed: () async {
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.remove('route_riot_cached_fleet_v1');
+                        await prefs.remove('route_riot_cached_routes_v1');
+                        ref.invalidate(fleetStatusProvider);
+                        ref.invalidate(routesProvider);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(isKannada ? 'ಸ್ಥಳೀಯ ಕ್ಯಾಶ್ ತೆರವುಗೊಳಿಸಲಾಗಿದೆ.' : 'Local offline cache cleared.')),
+                          );
+                        }
                       },
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 9)),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      icon: const Icon(Icons.add_circle_outline_rounded, size: 14),
-                      label: const Text('Seed Rush Hour Data'),
+                      icon: const Icon(Icons.refresh_rounded, size: 14),
+                      label: Text(isKannada ? 'ಮರು-ಸಿಂಕ್ ಮಾಡಿ' : 'Force Re-sync'),
                       onPressed: () {
-                        ref.read(fleetOperationsProvider.notifier).syncYoloTelemetry(count: 48, capacity: 55);
+                        ref.invalidate(fleetStatusProvider);
+                        ref.invalidate(backendHealthProvider);
+                        ref.invalidate(routesProvider);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Seeded rush hour crowd surge into SQLite!')),
+                          SnackBar(content: Text(isKannada ? 'ಲೈವ್ ಡೇಟಾಬೇಸ್ ಸಿಂಕ್ ಪ್ರಕ್ರಿಯೆ ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ...' : 'Live database sync triggered...')),
                         );
                       },
-                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.brandPrimary),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.brandPrimary,
+                        foregroundColor: AppTheme.textInverse,
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                      ),
                     ),
                   ),
                 ],
@@ -2665,7 +3105,7 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
 
-        // FastAPI Backend Endpoints Health
+        // 3. FASTAPI REST ENDPOINTS LIVE PROBE CARD
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -2676,13 +3116,67 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('FASTAPI REST ENDPOINTS ($baseUrl)', style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      isKannada ? 'ಫಾಸ್ಟ್‌ಎಪಿಐ REST ಎಂಡ್‌ಪಾಯಿಂಟ್‌ಗಳು' : 'FASTAPI REST ENDPOINTS ($baseUrl)',
+                      style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.textPrimary),
+                    ),
+                  ),
+                  IconButton(
+                    icon: _isProbing
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.network_ping_rounded, size: 18, color: AppTheme.brandPrimary),
+                    tooltip: isKannada ? 'ಎಂಡ್‌ಪಾಯಿಂಟ್‌ಗಳನ್ನು ಪರೀಕ್ಷಿಸಿ' : 'Probe Endpoints',
+                    onPressed: _isProbing ? null : _probeAllEndpoints,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              _buildApiRouteRow(
+                'GET /health',
+                'System health & uptime check',
+                _probedStatuses?['/health'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PROBE NEEDED'),
+                _statusColor(_probedStatuses?['/health'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PENDING')),
+              ),
+              _buildApiRouteRow(
+                'GET /bus-status',
+                'Fleet real-time occupancy status',
+                _probedStatuses?['/bus-status'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PROBE NEEDED'),
+                _statusColor(_probedStatuses?['/bus-status'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PENDING')),
+              ),
+              _buildApiRouteRow(
+                'GET /routes',
+                'Official BMTC corridor registry',
+                _probedStatuses?['/routes'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PROBE NEEDED'),
+                _statusColor(_probedStatuses?['/routes'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PENDING')),
+              ),
+              _buildApiRouteRow(
+                'GET /analytics/summary',
+                'Depot crowd intelligence metrics',
+                _probedStatuses?['/analytics/summary'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PROBE NEEDED'),
+                _statusColor(_probedStatuses?['/analytics/summary'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PENDING')),
+              ),
+              _buildApiRouteRow(
+                'GET /sensors/status',
+                'Hardware edge gateway status',
+                _probedStatuses?['/sensors/status'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PROBE NEEDED'),
+                _statusColor(_probedStatuses?['/sensors/status'] ?? (isOnlineAsync.valueOrNull == true ? '200 OK' : 'PENDING')),
+              ),
               const SizedBox(height: 8),
-              _buildApiRouteRow('GET /health', 'System health & uptime check', '200 OK', AppTheme.statusAvailable),
-              _buildApiRouteRow('GET /bus/status', 'Fleet real-time occupancy status', '200 OK', AppTheme.statusAvailable),
-              _buildApiRouteRow('POST /predict', '6-year BMTC demand ML prediction', '200 OK', AppTheme.statusAvailable),
-              _buildApiRouteRow('POST /occupancy', 'YOLO26n + ByteTrack live ingest', '200 OK', AppTheme.statusAvailable),
-              _buildApiRouteRow('GET /analytics/occupancy', 'Depot crowding analytics', '200 OK', AppTheme.statusAvailable),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: _isProbing
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.network_ping_rounded, size: 14),
+                  label: Text(isKannada ? 'ಎಲ್ಲ ಎಂಡ್‌ಪಾಯಿಂಟ್‌ಗಳನ್ನು ಪರೀಕ್ಷಿಸಿ' : 'Probe All Endpoints'),
+                  onPressed: _isProbing ? null : _probeAllEndpoints,
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 9)),
+                ),
+              ),
             ],
           ),
         ),
@@ -2690,13 +3184,19 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
     );
   }
 
+  Color _statusColor(String status) {
+    if (status.contains('200') || status.contains('OK')) return AppTheme.statusAvailable;
+    if (status.contains('OFFLINE') || status.contains('ERR')) return AppTheme.statusCrush;
+    return AppTheme.textMuted;
+  }
+
   Widget _buildDbRow(String table, String count) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(table, style: GoogleFonts.spaceGrotesk(fontSize: 11, color: AppTheme.textSecondary)),
+          Expanded(child: Text(table, style: GoogleFonts.spaceGrotesk(fontSize: 11, color: AppTheme.textSecondary))),
           Text(count, style: GoogleFonts.spaceGrotesk(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.brandCyan)),
         ],
       ),
@@ -2709,12 +3209,14 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(route, style: GoogleFonts.spaceGrotesk(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
-              Text(desc, style: GoogleFonts.dmSans(fontSize: 9.5, color: AppTheme.textMuted)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(route, style: GoogleFonts.spaceGrotesk(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                Text(desc, style: GoogleFonts.dmSans(fontSize: 9.5, color: AppTheme.textMuted)),
+              ],
+            ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2722,6 +3224,433 @@ class AdminDatabaseBackendTab extends ConsumerWidget {
             child: Text(status, style: GoogleFonts.spaceGrotesk(fontSize: 9.5, fontWeight: FontWeight.w800, color: color)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// ADMIN SETTINGS MODAL SHEET (GATEWAY, NETWORK & PREFERENCES)
+// ============================================================================
+class AdminSettingsSheet extends ConsumerStatefulWidget {
+  const AdminSettingsSheet({super.key});
+
+  @override
+  ConsumerState<AdminSettingsSheet> createState() => _AdminSettingsSheetState();
+}
+
+class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
+  late TextEditingController _urlController;
+  bool _isTesting = false;
+  bool? _testSuccess;
+  String? _testMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: ref.read(baseUrlConfigProvider));
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _testConnection() async {
+    final rawUrl = _urlController.text.trim();
+    if (rawUrl.isEmpty) {
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'Please enter a valid URL';
+      });
+      return;
+    }
+
+    setState(() {
+      _isTesting = true;
+      _testSuccess = null;
+      _testMessage = null;
+    });
+
+    final sw = Stopwatch()..start();
+    try {
+      final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 3),
+          receiveTimeout: const Duration(seconds: 3),
+        ),
+      );
+      final res = await dio.get('$cleanUrl/health');
+      sw.stop();
+
+      if (res.statusCode == 200) {
+        final data = res.data;
+        final dev = data is Map ? (data['services']?['model_device'] ?? 'API Ready') : 'API Ready';
+        setState(() {
+          _isTesting = false;
+          _testSuccess = true;
+          _testMessage = 'Connected (200 OK, ${sw.elapsedMilliseconds}ms) • Device: $dev';
+        });
+      } else {
+        setState(() {
+          _isTesting = false;
+          _testSuccess = false;
+          _testMessage = 'HTTP ${res.statusCode}: ${res.statusMessage}';
+        });
+      }
+    } catch (e) {
+      sw.stop();
+      String errStr = e.toString();
+      if (e is DioException) {
+        if (e.type == DioExceptionType.connectionTimeout) {
+          errStr = 'Connection timed out (3s). Verify Wi-Fi network and laptop IP.';
+        } else if (e.type == DioExceptionType.connectionError) {
+          errStr = 'Connection refused. Ensure backend daemon is running on port 8000.';
+        } else {
+          errStr = e.message ?? e.toString();
+        }
+      }
+      setState(() {
+        _isTesting = false;
+        _testSuccess = false;
+        _testMessage = errStr;
+      });
+    }
+  }
+
+  Future<void> _saveAndApply() async {
+    final rawUrl = _urlController.text.trim();
+    if (rawUrl.isEmpty) return;
+
+    final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+    await ref.read(baseUrlConfigProvider.notifier).setUrl(cleanUrl);
+
+    // Refresh all transit providers immediately
+    ref.invalidate(backendHealthProvider);
+    ref.invalidate(fleetStatusProvider);
+    ref.invalidate(routesProvider);
+    ref.invalidate(fleetOperationsProvider);
+
+    if (mounted) {
+      Navigator.of(context).pop();
+      final isKannada = ref.read(kannadaModeProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.surfaceCard,
+          content: Text(
+            isKannada
+                ? 'ಗೇಟ್‌ವೇ ಬದಲಾಯಿಸಲಾಗಿದೆ: $cleanUrl. ಮರುಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...'
+                : 'Gateway updated to $cleanUrl. Reconnecting live telemetry...',
+            style: const TextStyle(color: AppTheme.textPrimary),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isKannada = ref.watch(kannadaModeProvider);
+    final isOnlineAsync = ref.watch(backendHealthProvider);
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppTheme.voidCanvas,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: EdgeInsets.only(
+        top: 12,
+        left: 16,
+        right: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.borderContrast,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.settings_outlined, color: AppTheme.brandPrimary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      isKannada ? 'ನಿರ್ವಾಹಕ ಗೇಟ್‌ವೇ ಮತ್ತು ಸಂಯೋಜನೆಗಳು' : 'Admin Gateway & Settings',
+                      style: GoogleFonts.spaceGrotesk(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Live status banner
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceCard,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  isOnlineAsync.when(
+                    data: (online) => Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: online ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    loading: () => const SizedBox(width: 8, height: 8, child: CircularProgressIndicator(strokeWidth: 2)),
+                    error: (_, __) => Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.statusCrush, shape: BoxShape.circle)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    isOnlineAsync.maybeWhen(
+                      data: (online) => online
+                          ? (isKannada ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಗೊಂಡಿದೆ (200 OK)' : 'Backend Connected (200 OK)')
+                          : (isKannada ? 'ಸರ್ವರ್ ಆಫ್‌ಲೈನ್' : 'Backend Disconnected (Offline)'),
+                      orElse: () => isKannada ? 'ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...' : 'Checking...',
+                    ),
+                    style: GoogleFonts.spaceGrotesk(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Backend Gateway Configuration
+            Text(
+              isKannada ? 'ಬ್ಯಾಕೆಂಡ್ ಗೇಟ್‌ವೇ URL' : 'FastAPI Backend Gateway URL',
+              style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isKannada ? 'ಲ್ಯಾಪ್‌ಟಾಪ್‌ನ Wi-Fi IP ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ (ಉದಾ: http://10.171.237.225:8000)' : 'Enter laptop Wi-Fi IP address (e.g., http://10.171.237.225:8000).',
+              style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _urlController,
+              style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+              decoration: InputDecoration(
+                hintText: 'http://10.171.237.225:8000',
+                prefixIcon: const Icon(Icons.dns_rounded, size: 18, color: AppTheme.brandPrimary),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.clear_rounded, size: 16),
+                  onPressed: () => _urlController.clear(),
+                ),
+                filled: true,
+                fillColor: AppTheme.surfaceHigh,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.borderSubtle)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppTheme.brandPrimary, width: 1.5)),
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Quick presets
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Text(
+                    isKannada ? 'ಪೂರ್ವನಿಯೋಜನೆಗಳು:' : 'Presets:',
+                    style: GoogleFonts.dmSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
+                  ),
+                  const SizedBox(width: 6),
+                  ActionChip(
+                    label: Text('10.171.237.225 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppTheme.surfaceHigh,
+                    onPressed: () {
+                      _urlController.text = 'http://10.171.237.225:8000';
+                      _testConnection();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  ActionChip(
+                    label: Text('10.0.2.2 (Emulator)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppTheme.surfaceHigh,
+                    onPressed: () {
+                      _urlController.text = 'http://10.0.2.2:8000';
+                      _testConnection();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  ActionChip(
+                    label: Text('127.0.0.1 (Localhost)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppTheme.surfaceHigh,
+                    onPressed: () {
+                      _urlController.text = 'http://127.0.0.1:8000';
+                      _testConnection();
+                    },
+                  ),
+                ],
+              ),
+            ),
+
+            if (_testMessage != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: (_testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: (_testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush).withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _testSuccess == true ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                      size: 16,
+                      color: _testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _testMessage!,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: _testSuccess == true ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+
+            // Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: _isTesting
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.network_check_rounded, size: 14),
+                    label: Text(isKannada ? 'ಸಂಪರ್ಕ ಪರೀಕ್ಷಿಸಿ' : 'Test Connection'),
+                    onPressed: _isTesting ? null : _testConnection,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      side: const BorderSide(color: AppTheme.brandPrimary),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.cloud_done_rounded, size: 14),
+                    label: Text(isKannada ? 'ಉಳಿಸಿ & ಸಂಪರ್ಕಿಸಿ' : 'Save & Connect'),
+                    onPressed: _saveAndApply,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.brandPrimary,
+                      foregroundColor: AppTheme.textInverse,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Reset button
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.restore_rounded, size: 14),
+                label: Text(isKannada ? 'ಡೀಫಾಲ್ಟ್‌ಗೆ ಮರುಹೊಂದಿಸಿ' : 'Reset to Default IP', style: GoogleFonts.dmSans(fontSize: 11)),
+                onPressed: () {
+                  _urlController.text = ApiConstants.defaultBaseUrl;
+                  _testConnection();
+                },
+              ),
+            ),
+            const Divider(height: 20, color: AppTheme.borderSubtle),
+
+            // Language Switcher Tile
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isKannada ? 'ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ' : 'Application Language',
+                      style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                    ),
+                    Text(
+                      isKannada ? 'ಕನ್ನಡ ಸಕ್ರಿಯವಾಗಿದೆ' : 'English is active',
+                      style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted),
+                    ),
+                  ],
+                ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('English')),
+                    ButtonSegment(value: true, label: Text('ಕನ್ನಡ')),
+                  ],
+                  selected: {isKannada},
+                  onSelectionChanged: (set) {
+                    ref.read(kannadaModeProvider.notifier).state = set.first;
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Security badge
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceHigh,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.shield_rounded, size: 16, color: AppTheme.brandCyan),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'BMTC Admin • Package: com.bmtc.routeriot.admin • Security: X-ADMIN-KEY Active',
+                      style: GoogleFonts.dmSans(fontSize: 10, color: AppTheme.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -7,15 +7,15 @@ class ApiConstants {
     if (kIsWeb) {
       return 'http://127.0.0.1:8000';
     }
-    return 'http://10.99.158.191:8000';
+    return 'http://10.171.237.225:8000';
   }
 
   /// Candidate IP addresses for multi-device Wi-Fi sync (discovers active server automatically)
   static const List<String> candidateBaseUrls = [
+    'http://10.171.237.225:8000',
     'http://10.99.158.191:8000',
     'http://10.181.92.161:8000',
     'http://10.233.237.161:8000',
-    'http://10.184.235.191:8000',
     'http://10.0.2.2:8000',
     'http://127.0.0.1:8000',
   ];
