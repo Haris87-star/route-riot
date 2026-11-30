@@ -23,7 +23,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = if (isAppAdmin) "Route Riot Admin" else "Route Riot"
+        manifestPlaceholders["appLabel"] = if (isAppAdmin) "Route Riot Admin" else "Route Riot Commuter"
         manifestPlaceholders["appIcon"] = if (isAppAdmin) "@mipmap/ic_launcher_admin" else "@mipmap/ic_launcher"
     }
 

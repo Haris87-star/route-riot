@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     DEFAULT_CAMERA_INDEX: int = 0
     CAMERA_BACKEND_API: str = "DSHOW"  # "DSHOW", "MSMF", or "ANY"
 
+    # Edge Security and Admin Authentication
+    ADMIN_API_KEY: str = "route_riot_admin_secret_token_2026"
+    SENSOR_INGEST_API_KEY: str = "dev_sensor_secret_key_12345"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

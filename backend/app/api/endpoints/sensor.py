@@ -19,6 +19,7 @@ from backend.app.schemas.sensor import (
     HardwareStatusListResponse,
 )
 from backend.app.services.sensor_service import sensor_service
+from backend.app.core.security import verify_sensor_api_key, verify_admin_key
 
 router = APIRouter(tags=["Hardware Sensors"])
 
@@ -47,7 +48,8 @@ def ingest_sensor_data(
 )
 def ingest_esp32_sensor(
     payload: ESP32SensorIngestRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    api_key: str = Depends(verify_sensor_api_key),
 ):
     """
     Ingests a real-time event from physical ESP32 ToF gateways (PASSENGER_IN / PASSENGER_OUT).
@@ -63,7 +65,8 @@ def ingest_esp32_sensor(
 )
 def simulate_esp32_sensor(
     payload: ESP32SensorIngestRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin_key: str = Depends(verify_admin_key),
 ):
     """
     Sends a simulated ESP32 sensor event through the exact same processing pipeline.

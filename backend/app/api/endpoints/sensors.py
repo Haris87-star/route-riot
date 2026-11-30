@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.session import get_db
 from backend.app.schemas.sensor import ESP32SensorIngestRequest, HardwareStatusListResponse
 from backend.app.services.sensor_service import sensor_service
+from backend.app.core.security import verify_sensor_api_key, verify_admin_key
 
 router = APIRouter(prefix="/sensors", tags=["Edge Ingestion & Sensors"])
 
@@ -19,7 +20,8 @@ router = APIRouter(prefix="/sensors", tags=["Edge Ingestion & Sensors"])
 )
 def ingest_sensor_event(
     event: ESP32SensorIngestRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    api_key: str = Depends(verify_sensor_api_key),
 ):
     """
     Ingest a real-time event from edge hardware or ToF sensor.
@@ -34,7 +36,8 @@ def ingest_sensor_event(
 )
 def simulate_sensor_event(
     event: ESP32SensorIngestRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin_key: str = Depends(verify_admin_key),
 ):
     event.is_simulated = True
     return sensor_service.process_esp32_ingest(db, event)

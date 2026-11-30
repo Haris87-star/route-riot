@@ -244,7 +244,7 @@ class _PassesScreenState extends ConsumerState<PassesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surfaceCard,
         title: Text(
-          'Top-up Transit Wallet',
+          'Simulated Wallet Top-up (Demo)',
           style: GoogleFonts.spaceGrotesk(
             fontWeight: FontWeight.w700,
             color: AppTheme.textPrimary,
@@ -468,9 +468,38 @@ class _PassesScreenState extends ConsumerState<PassesScreen> {
         ),
       ),
       body: SafeArea(
-        child: _activeTab == 0
-            ? _buildTicketsAndPassesTab(isKannada, wallet, tickets)
-            : _buildFareCalculatorTab(isKannada, wallet),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: const Color(0xFFFEF3C7),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline_rounded, color: Color(0xFF92400E), size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isKannada
+                          ? 'ಪ್ರದರ್ಶನ ಮಾದರಿ: ಇದು ಅಂದಾಜು ದರ ಲೆಕ್ಕಾಚಾರ & ಮಾದರಿ ಪಾಸ್ ವ್ಯವಸ್ಥೆಯಾಗಿದೆ. ಅಧಿಕೃತ ಪ್ರಯಾಣಕ್ಕೆ ಮಾನ್ಯವಲ್ಲ.'
+                          : 'DEMO PROTOTYPE: Estimated stage fare calculator & sample digital pass. Not valid for official BMTC travel.',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _activeTab == 0
+                  ? _buildTicketsAndPassesTab(isKannada, wallet, tickets)
+                  : _buildFareCalculatorTab(isKannada, wallet),
+            ),
+          ],
+        ),
       ),
     );
   }

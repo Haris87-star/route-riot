@@ -20,6 +20,8 @@ class ApiClient {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
           'X-Client-Platform': 'Flutter-Mobile',
+          'X-API-KEY': 'dev_sensor_secret_key_12345',
+          'X-ADMIN-KEY': 'route_riot_admin_secret_token_2026',
           'Connection': 'keep-alive',
         },
       ),

@@ -15,14 +15,26 @@ client = TestClient(app)
 
 
 def test_esp32_sensor_ingest_and_status():
-    # 1. Heartbeat
-    resp = client.post("/sensors/ingest", json={
+    sensor_headers = {"X-API-KEY": "dev_sensor_secret_key_12345"}
+
+    # Unauthorized test (missing API key)
+    unauth_resp = client.post("/sensors/ingest", json={
         "sensor_id": "TEST_ESP32_01",
         "bus_id": "BMTC_356C_VAJRA",
         "event_type": "HEARTBEAT",
         "count_delta": 0,
         "is_simulated": False
     })
+    assert unauth_resp.status_code == 403
+
+    # 1. Heartbeat with valid API key
+    resp = client.post("/sensors/ingest", json={
+        "sensor_id": "TEST_ESP32_01",
+        "bus_id": "BMTC_356C_VAJRA",
+        "event_type": "HEARTBEAT",
+        "count_delta": 0,
+        "is_simulated": False
+    }, headers=sensor_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "success"
@@ -36,7 +48,7 @@ def test_esp32_sensor_ingest_and_status():
         "count_delta": 1,
         "is_simulated": False,
         "event_id": "UNIQUE_EVT_1001"
-    })
+    }, headers=sensor_headers)
     assert resp2.status_code == 200
     assert resp2.json()["current_headcount"] >= 1
 
@@ -48,7 +60,7 @@ def test_esp32_sensor_ingest_and_status():
         "count_delta": 1,
         "is_simulated": False,
         "event_id": "UNIQUE_EVT_1001"
-    })
+    }, headers=sensor_headers)
     assert resp3.status_code == 200
     assert resp3.json()["status"] == "duplicate_suppressed"
 
@@ -61,7 +73,20 @@ def test_esp32_sensor_ingest_and_status():
 
 
 def test_simulated_sensor_event_and_non_negative_clamping():
-    # Send simulated alightings that would drive count below 0
+    admin_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
+
+    # Unauthorized test for admin simulation endpoint
+    unauth_sim = client.post("/sensors/simulate", json={
+        "sensor_id": "TEST_SIM_02",
+        "bus_id": "BMTC_356C_VAJRA",
+        "event_type": "PASSENGER_OUT",
+        "count_delta": -1,
+        "is_simulated": True,
+        "event_id": "SIM_EVT_UNAUTH"
+    })
+    assert unauth_sim.status_code == 403
+
+    # Send simulated alightings with valid admin key that would drive count below 0
     for i in range(10):
         client.post("/sensors/simulate", json={
             "sensor_id": "TEST_SIM_02",
@@ -70,7 +95,7 @@ def test_simulated_sensor_event_and_non_negative_clamping():
             "count_delta": -1,
             "is_simulated": True,
             "event_id": f"SIM_EVT_{i}"
-        })
+        }, headers=admin_headers)
 
     # Check status: headcount must be clamped at >= 0
     status_resp = client.get("/sensors/status")

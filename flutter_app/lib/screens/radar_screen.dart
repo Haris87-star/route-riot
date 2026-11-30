@@ -349,87 +349,6 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     );
   }
 
-  void _showApiKeyConfigDialog(BuildContext context) {
-    final currentKey = ref.read(googleMapsApiKeyProvider);
-    final controller = TextEditingController(text: currentKey);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.surfaceCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            const Icon(Icons.key_rounded,
-                color: AppTheme.brandPrimary, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              'Google Maps API Key',
-              style: GoogleFonts.spaceGrotesk(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPrimary),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Route Riot renders Google Maps Road, Satellite, and Dark Civic tiles out of the box with zero configuration.',
-              style: GoogleFonts.dmSans(
-                  fontSize: 12, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Enter your custom Google Cloud API key if you want to use the native Google Maps vector engine:',
-              style:
-                  GoogleFonts.dmSans(fontSize: 11.5, color: AppTheme.textMuted),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              style: GoogleFonts.spaceGrotesk(
-                  fontSize: 12.5, color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'AIzaSy...',
-                hintStyle: GoogleFonts.spaceGrotesk(
-                    fontSize: 12, color: AppTheme.textMuted),
-                filled: true,
-                fillColor: AppTheme.voidCanvas,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final newKey = controller.text.trim();
-              ref.read(googleMapsApiKeyProvider.notifier).state = newKey;
-              if (newKey.isNotEmpty) {
-                ref.read(mapDisplayModeProvider.notifier).state =
-                    'GOOGLE_VECTOR';
-              }
-              Navigator.pop(ctx);
-            },
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.brandPrimary),
-            child: const Text('Save & Apply'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showMapLayerPicker(BuildContext context) {
     final currentTileStyle = ref.read(mapTileStyleProvider);
     final currentEngine = ref.read(mapDisplayModeProvider);
@@ -579,6 +498,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
   @override
   Widget build(BuildContext context) {
     final isKannada = ref.watch(kannadaModeProvider);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 800;
     // Load all 10,127 official Bengaluru BMTC bus stops into memory
     ref.watch(allBengaluruStopsProvider);
     final userLoc = ref.watch(userLocationProvider);
@@ -898,11 +819,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
             ),
 
           // ==========================================
-          // 3. FLOATING COMPACT MAP CONTROLS (RIGHT)
+          // 3. FLOATING MAP CONTROLS
           // ==========================================
           Positioned(
-            right: 12,
-            bottom: _isInspectorExpanded ? 290 : 130,
+            left: isDesktop ? 16 : null,
+            right: isDesktop ? null : 12,
+            top: isDesktop ? 84 : null,
+            bottom: isDesktop ? null : (_isInspectorExpanded ? 290 : 130),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -948,23 +871,19 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                     ref.read(showCrowdHeatmapProvider.notifier).state = !curr;
                   },
                 ),
-                const SizedBox(height: 6),
-                _buildCompactMapBtn(
-                  icon: Icons.key_rounded,
-                  tooltip: 'Google Maps API Key',
-                  onTap: () => _showApiKeyConfigDialog(context),
-                ),
               ],
             ),
           ),
 
           // ==========================================
-          // 4. LIVE TRACKED BUS CARD OR BOTTOM INSPECTOR
+          // 4. LIVE TRACKED BUS CARD OR INSPECTOR (RESPONSIVE SIDE PANEL ON DESKTOP)
           // ==========================================
           Positioned(
-            left: 12,
+            left: isDesktop ? null : 12,
             right: 12,
+            top: isDesktop ? 84 : null,
             bottom: 12,
+            width: isDesktop ? 400 : null,
             child: ref.watch(liveTrackedRouteProvider).isActive
                 ? _buildLiveTrackedBusCard(
                     context, ref.watch(liveTrackedRouteProvider))
