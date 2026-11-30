@@ -1185,6 +1185,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
             rawBus['route_code']?.toString() ??
             (rawBus['bus_id'] != null ? rawBus['bus_id'].toString().replaceAll('BMTC_', '') : 'BUS');
         final spd = (rawBus['speed_kmh'] as num?)?.toDouble() ?? 0.0;
+        final isLiveGps = rawBus['is_live_gps'] == true;
+        final provenanceLabel = isLiveGps ? 'Live GPS' : (rawBus['telemetry_state'] ?? 'Estimated');
         markers.add(
           fmap.Marker(
             point: latlng.LatLng(lat, lng),
@@ -1192,7 +1194,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
             height: 44,
             child: Tooltip(
               message:
-                  '$routeLabel · ${spd.toStringAsFixed(0)} km/h · ${rawBus['current_stop'] ?? 'En route'}',
+                  '$routeLabel ($provenanceLabel) · ${spd.toStringAsFixed(0)} km/h · ${rawBus['current_stop'] ?? 'En route'}',
               child: ScaleTransition(
                 scale: _pulseAnimation,
                 child: Container(
@@ -1467,15 +1469,19 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
         final busCode = (rawBus['route_code'] ??
                 (rawBus['bus_id'] != null ? rawBus['bus_id'].toString().replaceAll('BMTC_', '') : 'Transit'))
             .toString();
+        final bool isGenuineLive = rawBus['is_live_gps'] == true;
+        final String gpsLabel = isGenuineLive
+            ? 'Live GPS'
+            : (rawBus['telemetry_state']?.toString() ?? 'Estimated');
         markers.add(
           gmaps.Marker(
             markerId: gmaps.MarkerId(
                 'live_gps_${rawBus['bus_id'] ?? busCode}'),
             position: gmaps.LatLng(lat, lng),
             icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
-                gmaps.BitmapDescriptor.hueBlue),
+                isGenuineLive ? gmaps.BitmapDescriptor.hueBlue : gmaps.BitmapDescriptor.hueOrange),
             infoWindow: gmaps.InfoWindow(
-              title: 'BMTC $busCode (Live GPS)',
+              title: 'BMTC $busCode ($gpsLabel)',
               snippet:
                   'Near ${rawBus['current_stop'] ?? 'En route'} • ${rawBus['speed_kmh'] ?? 0} km/h',
             ),

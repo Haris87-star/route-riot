@@ -126,20 +126,26 @@ class LiveBmtcTrackingService:
                         speed_kmh = round(16.0 + (abs(hash(reg)) % 22), 1)
                 self._prev_positions[reg] = (lat, lon, fix)
 
-                # Explicit telemetry state calculation
+                # Explicit telemetry state calculation (genuine GPS provenance: only fixes <90s are LIVE GPS)
                 age_s = now - fix
                 if age_s <= 90:
                     telemetry_state = "LIVE"
+                    is_live = True
+                    op_label = "BMTC Live GPS"
                 elif age_s <= 300:
                     telemetry_state = "LAST_KNOWN"
+                    is_live = False
+                    op_label = "BMTC Recent GPS (<5m)"
                 else:
                     telemetry_state = "SCHEDULED"
+                    is_live = False
+                    op_label = "BMTC Scheduled Estimate"
 
                 item = {
                     "bus_id": reg,
                     "license_plate": f"{reg[:4]}-{reg[4:6]}-{reg[6:]}" if len(reg) >= 9 else reg,
                     "operator": "BMTC",
-                    "operator_label": "BMTC Live GPS",
+                    "operator_label": op_label,
                     "route_code": route_code,
                     "normalized_route": norm_route,
                     "route_name": route_meta.get("route_name") or f"BMTC Route {route_code}",
@@ -153,7 +159,7 @@ class LiveBmtcTrackingService:
                     "speed_kmh": speed_kmh,
                     "status": status_text,
                     "telemetry_state": telemetry_state,
-                    "is_live_gps": True,
+                    "is_live_gps": is_live,
                     "fix_timestamp": fix,
                 }
                 processed.append(item)

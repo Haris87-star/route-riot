@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/transit_provider.dart';
+import 'services/api_client.dart';
 import 'services/location_service.dart';
 
 /// Embedded Vision & Admin Screen for the Commuter App Navigation Shell
@@ -52,6 +53,14 @@ void main() async {
     ProviderScope(
       overrides: [
         kannadaModeProvider.overrideWith((ref) => KannadaModeNotifier(initialKannada)),
+        apiClientProvider.overrideWith((ref) {
+          final baseUrl = ref.watch(baseUrlConfigProvider);
+          return ApiClient(
+            baseUrl: baseUrl,
+            adminApiKey: 'route_riot_admin_secret_token_2026',
+            sensorApiKey: 'dev_sensor_secret_key_12345',
+          );
+        }),
       ],
       child: const RouteRiotAdminApp(),
     ),
@@ -77,20 +86,44 @@ class RouteRiotAdminApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff132c3b)),
       ),
       themeMode: ThemeMode.light,
-      home: const AdminScaffoldScreen(),
+      initialRoute: '/',
+      onGenerateRoute: (settings) {
+        int initialTab = 0;
+        final name = (settings.name ?? '').toLowerCase();
+        if (name.contains('camera')) {
+          initialTab = 1;
+        } else if (name.contains('forecast') || name.contains('predict')) {
+          initialTab = 2;
+        } else if (name.contains('server') || name.contains('database')) {
+          initialTab = 3;
+        } else if (name.contains('sensor') || name.contains('hardware')) {
+          initialTab = 4;
+        }
+        return MaterialPageRoute(
+          builder: (context) => AdminScaffoldScreen(initialTabIndex: initialTab),
+          settings: settings,
+        );
+      },
     );
   }
 }
 
 class AdminScaffoldScreen extends ConsumerStatefulWidget {
-  const AdminScaffoldScreen({super.key});
+  final int initialTabIndex;
+  const AdminScaffoldScreen({super.key, this.initialTabIndex = 0});
 
   @override
   ConsumerState<AdminScaffoldScreen> createState() => _AdminScaffoldScreenState();
 }
 
 class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
-  int _currentTabIndex = 0;
+  late int _currentTabIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentTabIndex = widget.initialTabIndex;
+  }
 
   @override
   Widget build(BuildContext context) {

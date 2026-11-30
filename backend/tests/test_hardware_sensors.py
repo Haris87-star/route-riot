@@ -144,3 +144,23 @@ def test_fused_sensor_fusion_zero_confidence_division():
     # 40 * 0.9 + 10 * 0.3 = 36 + 3 = 39 / 1.2 = 32.5 -> 32 or 33
     assert fused_weighted.passenger_count in (32, 33)
     assert fused_weighted.confidence > 0.90
+
+
+def test_admin_endpoint_authorization(client):
+    """Verifies that all administrative control endpoints reject unauthorized commuter requests."""
+    # 1. Video tracking start requires X-ADMIN-KEY
+    res_start = client.post("/detect/tracking/start", json={"camera_source": "0"})
+    assert res_start.status_code == 403
+
+    # 2. Video tracking stop requires X-ADMIN-KEY
+    res_stop = client.post("/detect/tracking/stop")
+    assert res_stop.status_code == 403
+
+    # 3. Sensor simulation requires X-ADMIN-KEY
+    res_sim = client.post("/sensors/simulate", json={"sensor_id": "SIM_01", "bus_id": "RR_BUS_01", "event_type": "HEARTBEAT"})
+    assert res_sim.status_code == 403
+
+    # 4. Valid X-ADMIN-KEY is accepted
+    admin_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
+    res_stop_auth = client.post("/detect/tracking/stop", headers=admin_headers)
+    assert res_stop_auth.status_code == 200

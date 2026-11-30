@@ -16,9 +16,39 @@ import '../services/location_service.dart';
 // 1. BASE CONFIGURATION & CLIENT
 // ==========================================
 
-/// Configurable Backend Base URL State
-final baseUrlConfigProvider = StateProvider<String>((ref) {
-  return ApiConstants.defaultBaseUrl;
+/// Persistent & Configurable Backend Base URL Notifier
+class BaseUrlNotifier extends StateNotifier<String> {
+  static const prefKey = 'route_riot_backend_url_v1';
+
+  BaseUrlNotifier(super.initialUrl) {
+    _loadFromPrefs();
+  }
+
+  Future<void> _loadFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(prefKey);
+      if (saved != null && saved.trim().isNotEmpty) {
+        state = saved.trim();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setUrl(String newUrl) async {
+    final trimmed = newUrl.trim();
+    if (trimmed.isEmpty) return;
+    state = trimmed;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(prefKey, trimmed);
+    } catch (_) {}
+  }
+}
+
+/// Configurable Backend Base URL State (Persisted across restarts)
+final baseUrlConfigProvider =
+    StateNotifierProvider<BaseUrlNotifier, String>((ref) {
+  return BaseUrlNotifier(ApiConstants.defaultBaseUrl);
 });
 
 /// Theme Mode Preference State (Crisp White Background, Black Fonts, Electric Blue Accents)

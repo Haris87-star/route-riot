@@ -5,25 +5,37 @@ import '../core/constants/api_constants.dart';
 class ApiClient {
   late final Dio _dio;
   String _baseUrl;
+  final String? adminApiKey;
+  final String? sensorApiKey;
 
-  ApiClient({String? baseUrl}) : _baseUrl = baseUrl ?? ApiConstants.defaultBaseUrl {
+  ApiClient({
+    String? baseUrl,
+    this.adminApiKey,
+    this.sensorApiKey,
+  }) : _baseUrl = baseUrl ?? ApiConstants.defaultBaseUrl {
     _initDio();
   }
 
   void _initDio() {
+    final Map<String, dynamic> defaultHeaders = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'X-Client-Platform': 'Flutter-Mobile',
+      'Connection': 'keep-alive',
+    };
+    if (sensorApiKey != null && sensorApiKey!.isNotEmpty) {
+      defaultHeaders['X-API-KEY'] = sensorApiKey;
+    }
+    if (adminApiKey != null && adminApiKey!.isNotEmpty) {
+      defaultHeaders['X-ADMIN-KEY'] = adminApiKey;
+    }
+
     _dio = Dio(
       BaseOptions(
         baseUrl: _baseUrl,
         connectTimeout: ApiConstants.connectTimeout,
         receiveTimeout: ApiConstants.receiveTimeout,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'X-Client-Platform': 'Flutter-Mobile',
-          'X-API-KEY': 'dev_sensor_secret_key_12345',
-          'X-ADMIN-KEY': 'route_riot_admin_secret_token_2026',
-          'Connection': 'keep-alive',
-        },
+        headers: defaultHeaders,
       ),
     );
 

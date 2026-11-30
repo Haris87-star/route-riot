@@ -19,13 +19,17 @@ class OccupancyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppTheme.getCrowdColor(status, percentage: percentage);
+    final s = status.toUpperCase();
+    final bool isUnavailable = s == 'UNAVAILABLE' || s == 'NO_DATA' || s == 'UNKNOWN' || s == 'OFFLINE';
+    final color = AppTheme.getCrowdColor(status, percentage: isUnavailable ? null : percentage);
     final label = customLabel ??
-        (percentage != null && percentage! > 80
-            ? 'CRUSH LOAD'
-            : (percentage != null && percentage! < 50
-                ? 'SEATS OPEN'
-                : status.toUpperCase()));
+        (isUnavailable
+            ? 'UNAVAILABLE'
+            : (percentage != null && percentage! > 80
+                ? 'CRUSH LOAD'
+                : (percentage != null && percentage! < 50
+                    ? 'SEATS OPEN'
+                    : s)));
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -64,7 +68,7 @@ class OccupancyBadge extends StatelessWidget {
               letterSpacing: 0.4,
             ),
           ),
-          if (percentage != null) ...[
+          if (percentage != null && !isUnavailable) ...[
             const SizedBox(width: 4),
             Text(
               '${percentage!.toStringAsFixed(0)}%',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../core/constants/api_constants.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/transit_provider.dart';
 import '../services/location_service.dart';
@@ -42,7 +43,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     final newUrl = _urlController.text.trim();
-    ref.read(baseUrlConfigProvider.notifier).state = newUrl;
+    ref.read(baseUrlConfigProvider.notifier).setUrl(newUrl);
 
     final isOk = await ref.read(transitRepositoryProvider).pingBackend();
 
@@ -590,9 +591,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(width: 8),
                       OutlinedButton(
                         onPressed: () {
-                          _urlController.text = 'http://10.184.235.191:8000';
-                          ref.read(baseUrlConfigProvider.notifier).state =
-                              'http://10.184.235.191:8000';
+                          _urlController.text = ApiConstants.defaultBaseUrl;
+                          ref.read(baseUrlConfigProvider.notifier).setUrl(
+                                ApiConstants.defaultBaseUrl,
+                              );
                           _testConnection();
                         },
                         style: OutlinedButton.styleFrom(

@@ -126,12 +126,16 @@ class AppTheme {
 
   /// Semantic crowd color based on status or percentage
   static Color getCrowdColor(String? status, {double? percentage}) {
+    final s = status?.toUpperCase();
+    if (s == 'UNAVAILABLE' || s == 'NO_DATA' || s == 'UNKNOWN' || s == 'OFFLINE') {
+      return textMuted;
+    }
     if (percentage != null) {
       if (percentage < 50.0) return statusAvailable;
       if (percentage <= 80.0) return statusModerate;
       return statusCrush;
     }
-    switch (status?.toUpperCase()) {
+    switch (s) {
       case 'LOW':
       case 'AVAILABLE':
         return statusAvailable;
