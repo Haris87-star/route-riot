@@ -257,7 +257,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return true;
     } on DioException catch (e) {
-      final msg = _extractErrorMessage(e, fallback: 'Invalid email or password.');
+      final msg = _mapDioError(e, fallback: 'Invalid email or password.', isLogin: true);
       final isUnverified = msg.toLowerCase().contains('not verified');
 
       state = state.copyWith(
@@ -269,7 +269,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
-        errorMessage: 'Network error. Please check server connection.',
+        errorMessage: 'Network error connecting to ${_api.baseUrl}. Check server connection.',
       );
       return false;
     }
@@ -316,9 +316,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return true;
     } on DioException catch (e) {
-      final msg = _extractErrorMessage(
+      final msg = _mapDioError(
         e,
         fallback: 'Invalid administrative credentials or authorization key.',
+        isAdmin: true,
       );
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
@@ -328,7 +329,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
-        errorMessage: 'Server connection failed. Ensure backend is operational.',
+        errorMessage: 'Server connection failed for ${_api.baseUrl}. Ensure backend is operational.',
       );
       return false;
     }
@@ -357,7 +358,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return true;
     } on DioException catch (e) {
-      final msg = _extractErrorMessage(e, fallback: 'Registration failed.');
+      final msg = _mapDioError(e, fallback: 'Registration failed.', isRegister: true);
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         errorMessage: msg,
@@ -366,7 +367,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
-        errorMessage: 'Network error during registration.',
+        errorMessage: 'Network error during registration. Check server connection.',
       );
       return false;
     }
@@ -391,7 +392,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return true;
     } on DioException catch (e) {
-      final msg = _extractErrorMessage(e, fallback: 'Invalid or expired verification code.');
+      final msg = _mapDioError(e, fallback: 'Invalid or expired verification code.', isVerify: true);
       state = state.copyWith(
         status: AuthStatus.unverified,
         errorMessage: msg,
@@ -400,7 +401,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         status: AuthStatus.unverified,
-        errorMessage: 'Connection error while verifying email.',
+        errorMessage: 'Connection error while verifying email with ${_api.baseUrl}.',
       );
       return false;
     }
@@ -413,7 +414,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return true;
     } on DioException catch (e) {
       state = state.copyWith(
-        errorMessage: _extractErrorMessage(e, fallback: 'Failed to resend verification code.'),
+        errorMessage: _mapDioError(e, fallback: 'Failed to resend verification code.', isVerify: true),
       );
       return false;
     }
@@ -432,7 +433,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on DioException catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
-        errorMessage: _extractErrorMessage(e, fallback: 'Password reset request failed.'),
+        errorMessage: _mapDioError(e, fallback: 'Password reset request failed.'),
       );
       return false;
     }
@@ -459,10 +460,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on DioException catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
-        errorMessage: _extractErrorMessage(e, fallback: 'Password reset failed. Invalid or expired code.'),
+        errorMessage: _mapDioError(e, fallback: 'Password reset failed. Invalid or expired code.'),
       );
       return false;
     }
+  }
+
+  /// Clears active session when backend server origin changes
+  Future<void> resetSessionToUnauthenticated({String? reason}) async {
+    await _storage.clearAuthSession();
+    state = AuthState.initial().copyWith(
+      status: AuthStatus.unauthenticated,
+      errorMessage: reason,
+    );
   }
 
   /// Logout
@@ -475,16 +485,105 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = AuthState.initial().copyWith(status: AuthStatus.unauthenticated);
   }
 
-  String _extractErrorMessage(DioException e, {required String fallback}) {
-    if (e.response?.data is Map) {
-      final map = e.response!.data as Map;
-      if (map.containsKey('detail')) {
-        return map['detail'].toString();
-      }
-      if (map.containsKey('message')) {
-        return map['message'].toString();
-      }
+  String _mapDioError(
+    DioException e, {
+    required String fallback,
+    bool isLogin = false,
+    bool isAdmin = false,
+    bool isRegister = false,
+    bool isVerify = false,
+  }) {
+    // 1. Connection Timeout
+    if (e.type == DioExceptionType.connectionTimeout) {
+      return 'Connection timed out (4s). Backend unreachable at ${_api.baseUrl}. Check Wi-Fi subnet and port 8000.';
     }
+
+    // 2. Send / Receive Timeout
+    if (e.type == DioExceptionType.sendTimeout || e.type == DioExceptionType.receiveTimeout) {
+      return 'Server response timed out. The backend took too long to process request.';
+    }
+
+    // 3. Backend Unreachable / Connection Error (Connection refused, host not found, network down)
+    if (e.type == DioExceptionType.connectionError) {
+      return 'Cannot reach backend server at ${_api.baseUrl}. Please verify laptop Wi-Fi IP and ensure FastAPI daemon is running.';
+    }
+
+    // 4. Bad Certificate (HTTPS / TLS issues)
+    if (e.type == DioExceptionType.badCertificate) {
+      return 'SSL/TLS certificate error connecting to ${_api.baseUrl}.';
+    }
+
+    // 5. Server responded with an HTTP status code
+    final statusCode = e.response?.statusCode;
+    final data = e.response?.data;
+    String? serverDetail;
+    if (data is Map) {
+      serverDetail = data['detail']?.toString() ?? data['message']?.toString();
+    }
+
+    if (statusCode == 401) {
+      if (isAdmin && (serverDetail?.toLowerCase().contains('access key') ?? false)) {
+        return 'Invalid administrative authorization key.';
+      }
+      if (isAdmin) {
+        return 'Invalid administrator email or password.';
+      }
+      return 'Invalid email or password.';
+    }
+
+    if (statusCode == 403) {
+      if (serverDetail != null && serverDetail.toLowerCase().contains('not verified')) {
+        return 'Account email not verified. Please complete OTP verification.';
+      }
+      if (serverDetail != null &&
+          (serverDetail.toLowerCase().contains('suspended') ||
+              serverDetail.toLowerCase().contains('locked') ||
+              serverDetail.toLowerCase().contains('deactivated'))) {
+        return 'Account has been suspended or locked. Contact system administrator.';
+      }
+      if (serverDetail != null && serverDetail.isNotEmpty) {
+        return serverDetail;
+      }
+      return 'Access forbidden: Insufficient privileges.';
+    }
+
+    if (statusCode == 404) {
+      return serverDetail ?? 'Requested resource was not found on the backend.';
+    }
+
+    if (statusCode == 409) {
+      return serverDetail ?? 'An account with this email address is already registered.';
+    }
+
+    if (statusCode == 422) {
+      return serverDetail ?? 'Invalid registration input details. Please verify your fields.';
+    }
+
+    if (statusCode == 429) {
+      return 'Too many attempts. Account temporarily locked for security. Please try again later.';
+    }
+
+    if (statusCode == 502 || statusCode == 503 || statusCode == 504) {
+      if (isRegister || isVerify) {
+        return 'Email delivery service temporarily unavailable. Could not dispatch OTP. Please try again.';
+      }
+      return 'Backend service temporarily unavailable (HTTP $statusCode). Ensure backend daemon is active.';
+    }
+
+    if (statusCode == 500) {
+      if (serverDetail != null &&
+          (serverDetail.toLowerCase().contains('smtp') ||
+              serverDetail.toLowerCase().contains('email') ||
+              serverDetail.toLowerCase().contains('brevo'))) {
+        return 'Email delivery service error. Could not dispatch verification OTP.';
+      }
+      return serverDetail ?? 'Backend internal server error. Please check server logs.';
+    }
+
+    if (serverDetail != null && serverDetail.isNotEmpty) {
+      return serverDetail;
+    }
+
     return fallback;
   }
 }

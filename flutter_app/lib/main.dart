@@ -21,6 +21,11 @@ import 'screens/analytics_screen.dart';
 import 'screens/about_screen.dart';
 import 'screens/bus_stops_directory_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/constants/api_constants.dart';
+import 'core/config/server_config.dart';
+import 'core/auth/auth_api_client.dart';
+import 'core/auth/auth_provider.dart';
+import 'services/api_client.dart';
 import 'providers/transit_provider.dart';
 import 'main_admin.dart';
 import 'screens/auth_screens.dart';
@@ -28,15 +33,32 @@ import 'screens/auth_screens.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   bool initialKannada = false;
+  String initialBaseUrl = ApiConstants.defaultBaseUrl;
   try {
     final prefs = await SharedPreferences.getInstance();
     initialKannada = prefs.getBool(KannadaModeNotifier.prefKey) ?? false;
+    final saved = prefs.getString(ServerConfigNotifier.prefKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      initialBaseUrl = ServerConfigNotifier.normalizeUrl(saved);
+    }
   } catch (_) {}
+
+  // Synchronize pre-authentication API client with persisted server URL
+  authApiClient.updateBaseUrl(initialBaseUrl);
 
   runApp(
     ProviderScope(
       overrides: [
         kannadaModeProvider.overrideWith((ref) => KannadaModeNotifier(initialKannada)),
+        serverConfigProvider.overrideWith((ref) => ServerConfigNotifier(initialBaseUrl)),
+        baseUrlConfigProvider.overrideWith((ref) => BaseUrlNotifier(initialBaseUrl)),
+        apiClientProvider.overrideWith((ref) {
+          final config = ref.watch(serverConfigProvider);
+          return ApiClient(
+            baseUrl: config.baseUrl,
+            tokenProvider: () => ref.read(authProvider).accessToken,
+          );
+        }),
       ],
       child: const RouteRiotApp(),
     ),
@@ -61,11 +83,7 @@ final _router = GoRouter(
         title: 'Sign In',
         child: LoginScreen(
           onRegisterSelected: () => context.go('/register'),
-          onForgotPasswordSelected: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Please contact support or register a new commuter account.')),
-            );
-          },
+          onForgotPasswordSelected: () => context.go('/forgot-password'),
           onLoginSuccess: () => context.go('/home'),
         ),
       ),
@@ -88,6 +106,16 @@ final _router = GoRouter(
         title: 'Verify Email',
         child: VerifyEmailScreen(
           onVerified: () => context.go('/login'),
+          onBackToLogin: () => context.go('/login'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => AuthScaffold(
+        title: 'Password Recovery',
+        child: ForgotPasswordScreen(
           onBackToLogin: () => context.go('/login'),
         ),
       ),

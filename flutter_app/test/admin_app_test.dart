@@ -36,6 +36,11 @@ class FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier 
   Future<void> logout() async {
     state = AuthState.initial().copyWith(status: AuthStatus.unauthenticated);
   }
+
+  @override
+  Future<void> resetSessionToUnauthenticated({String? reason}) async {
+    state = AuthState.initial().copyWith(status: AuthStatus.unauthenticated, errorMessage: reason);
+  }
 }
 
 void main() {

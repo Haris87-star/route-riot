@@ -1,16 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'core/constants/api_constants.dart';
+import 'core/config/server_config.dart';
+import 'core/auth/auth_api_client.dart';
+import 'core/auth/auth_provider.dart';
+import 'providers/transit_provider.dart';
+import 'services/api_client.dart';
 import 'demo/demo_state.dart';
 import 'demo/demo_radar_canvas.dart';
-import 'core/auth/auth_provider.dart';
 import 'screens/auth_screens.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  String initialBaseUrl = ApiConstants.defaultBaseUrl;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(ServerConfigNotifier.prefKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      initialBaseUrl = ServerConfigNotifier.normalizeUrl(saved);
+    }
+  } catch (_) {}
+
+  // Synchronize AuthApiClient immediately before runApp
+  authApiClient.updateBaseUrl(initialBaseUrl);
+
   runApp(
-    const ProviderScope(
-      child: RouteRiotDemoApp(),
+    ProviderScope(
+      overrides: [
+        serverConfigProvider.overrideWith((ref) => ServerConfigNotifier(initialBaseUrl)),
+        baseUrlConfigProvider.overrideWith((ref) => BaseUrlNotifier(initialBaseUrl)),
+        apiClientProvider.overrideWith((ref) {
+          final config = ref.watch(serverConfigProvider);
+          return ApiClient(
+            baseUrl: config.baseUrl,
+            tokenProvider: () => ref.read(authProvider).accessToken,
+          );
+        }),
+      ],
+      child: const RouteRiotDemoApp(),
     ),
   );
 }

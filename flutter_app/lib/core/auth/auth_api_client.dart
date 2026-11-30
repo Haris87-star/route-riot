@@ -4,12 +4,14 @@ import '../constants/api_constants.dart';
 /// Centralized Authentication & Admin Management API Service
 class AuthApiClient {
   final Dio _dio;
+  String _baseUrl;
 
-  AuthApiClient({Dio? dio})
-      : _dio = dio ??
+  AuthApiClient({Dio? dio, String? baseUrl})
+      : _baseUrl = baseUrl ?? ApiConstants.defaultBaseUrl,
+        _dio = dio ??
             Dio(
               BaseOptions(
-                baseUrl: ApiConstants.defaultBaseUrl,
+                baseUrl: baseUrl ?? ApiConstants.defaultBaseUrl,
                 connectTimeout: const Duration(seconds: 4),
                 receiveTimeout: const Duration(seconds: 8),
                 headers: {
@@ -19,8 +21,15 @@ class AuthApiClient {
               ),
             );
 
+  String get baseUrl => _baseUrl;
+
   void updateBaseUrl(String newUrl) {
-    _dio.options.baseUrl = newUrl;
+    var sanitized = newUrl.trim();
+    if (sanitized.endsWith('/')) {
+      sanitized = sanitized.substring(0, sanitized.length - 1);
+    }
+    _baseUrl = sanitized;
+    _dio.options.baseUrl = _baseUrl;
   }
 
   // ==========================================================================

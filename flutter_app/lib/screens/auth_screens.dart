@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/auth/auth_provider.dart';
+import '../core/config/server_config.dart';
 import '../providers/transit_provider.dart';
+import '../widgets/server_connection_dialog.dart';
 
 // ============================================================================
 // AUTHENTICATION SCAFFOLD WRAPPER
@@ -64,6 +66,11 @@ class AuthScaffold extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: isKn ? 'ಸರ್ವರ್ ಸಂಪರ್ಕ ಸಂಯೋಜನೆ' : 'Server Connection Settings',
+            icon: const Icon(Icons.dns_rounded, color: Colors.white, size: 20),
+            onPressed: () => showServerConnectionDialog(context),
+          ),
           if (showLanguageToggle)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -191,11 +198,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: Colors.white,
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Mode Header Badge
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Mode Header Badge
             Row(
               children: [
                 Container(
@@ -372,10 +380,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ],
               ),
             ],
+
+            const SizedBox(height: 20),
+            const Divider(color: Color(0xfff1f5f9), height: 1),
+            const SizedBox(height: 12),
+            const ServerStatusFooterLink(),
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 }
 
@@ -461,18 +475,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: Colors.white,
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              isKn ? 'ಹೊಸ ಖಾತೆ ರಚಿಸಿ' : 'Create Commuter Account',
-              style: GoogleFonts.spaceGrotesk(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xff0f172a),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isKn ? 'ಹೊಸ ಖಾತೆ ರಚಿಸಿ' : 'Create Commuter Account',
+                style: GoogleFonts.spaceGrotesk(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xff0f172a),
+                ),
               ),
-            ),
             const SizedBox(height: 6),
             Text(
               isKn
@@ -589,10 +604,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ],
             ),
+
+            const SizedBox(height: 20),
+            const Divider(color: Color(0xfff1f5f9), height: 1),
+            const SizedBox(height: 12),
+            const ServerStatusFooterLink(),
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 }
 
@@ -694,11 +715,12 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: Colors.white,
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xff0F766E).withValues(alpha: 0.1),
@@ -802,10 +824,16 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                 ),
               ],
             ),
+
+            const SizedBox(height: 20),
+            const Divider(color: Color(0xfff1f5f9), height: 1),
+            const SizedBox(height: 12),
+            const ServerStatusFooterLink(),
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 }
 
@@ -967,6 +995,292 @@ class UserProfileDialog extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 5. SERVER STATUS FOOTER LINK (PRE-AUTH CONNECTIVITY ACCESS)
+// ============================================================================
+class ServerStatusFooterLink extends ConsumerWidget {
+  const ServerStatusFooterLink({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isKn = ref.watch(kannadaModeProvider);
+    final config = ref.watch(serverConfigProvider);
+    final isOnline = config.isHealthy == true;
+
+    return Center(
+      child: InkWell(
+        onTap: () => showServerConnectionDialog(context),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isOnline ? const Color(0xff10b981) : const Color(0xfff59e0b),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '${isKn ? "ಸರ್ವರ್ ಗೇಟ್‌ವೇ" : "Server"}: ${config.baseUrl}',
+                  style: GoogleFonts.spaceGrotesk(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xff0F766E),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.edit, size: 12, color: Color(0xff0F766E)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 6. PASSWORD RECOVERY SCREEN (FORGOT PASSWORD / OTP RESET)
+// ============================================================================
+class ForgotPasswordScreen extends ConsumerStatefulWidget {
+  final VoidCallback? onBackToLogin;
+
+  const ForgotPasswordScreen({super.key, this.onBackToLogin});
+
+  @override
+  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
+  final _emailController = TextEditingController();
+  final _otpController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  bool _codeSent = false;
+  bool _obscurePassword = true;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _otpController.dispose();
+    _newPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSendResetCode() async {
+    final email = _emailController.text.trim();
+    final isKn = ref.read(kannadaModeProvider);
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isKn ? 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಇಮೇಲ್ ನಮೂದಿಸಿ' : 'Please enter your email address.'),
+          backgroundColor: const Color(0xffef4444),
+        ),
+      );
+      return;
+    }
+
+    final success = await ref.read(authProvider.notifier).forgotPassword(email);
+    if (success && mounted) {
+      setState(() => _codeSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isKn ? 'ಮರುಹೊಂದಿಸುವ ಕೋಡ್ ಅನ್ನು ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ' : 'Password reset code sent to your email.'),
+          backgroundColor: const Color(0xff0F766E),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleResetPassword() async {
+    final email = _emailController.text.trim();
+    final otp = _otpController.text.trim();
+    final newPass = _newPasswordController.text;
+    final isKn = ref.read(kannadaModeProvider);
+
+    if (otp.isEmpty || newPass.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isKn ? 'ದಯವಿಟ್ಟು ಕೋಡ್ ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ' : 'Please enter code and new password.'),
+          backgroundColor: const Color(0xffef4444),
+        ),
+      );
+      return;
+    }
+
+    final success = await ref.read(authProvider.notifier).resetPassword(
+      email: email,
+      otpCode: otp,
+      newPassword: newPass,
+    );
+
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isKn ? 'ಪಾಸ್‌ವರ್ಡ್ ಯಶಸ್ವಿಯಾಗಿ ನವೀಕರಿಸಲಾಗಿದೆ. ಲಾಗಿನ್ ಮಾಡಿ.' : 'Password reset successfully. Please sign in.'),
+          backgroundColor: const Color(0xff0F766E),
+        ),
+      );
+      widget.onBackToLogin?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isKn = ref.watch(kannadaModeProvider);
+    final authState = ref.watch(authProvider);
+    final isLoading = authState.status == AuthStatus.loading;
+
+    return Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xff132C3B).withValues(alpha: 0.08),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.lock_reset_rounded, size: 36, color: Color(0xff132C3B)),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isKn ? 'ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ' : 'Password Recovery',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.spaceGrotesk(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            !_codeSent
+                ? (isKn
+                    ? 'ನಿಮ್ಮ ಖಾತೆಯ ಇಮೇಲ್ ನಮೂದಿಸಿ. ಮರುಹೊಂದಿಸುವ ಕೋಡ್ ಕಳುಹಿಸಲಾಗುವುದು.'
+                    : 'Enter your registered commuter email to receive a password reset code.')
+                : (isKn
+                    ? 'ನಿಮ್ಮ ಇಮೇಲ್‌ನಲ್ಲಿರುವ 6-ಅಂಕಿಯ ಕೋಡ್ ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.'
+                    : 'Enter the 6-digit code received and choose a strong new password.'),
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(fontSize: 13, color: const Color(0xff64748b)),
+          ),
+          const SizedBox(height: 24),
+
+          if (authState.errorMessage != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xfffef2f2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xfff87171)),
+              ),
+              child: Text(
+                authState.errorMessage!,
+                style: const TextStyle(color: Color(0xffb91c1c), fontSize: 13),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          TextField(
+            controller: _emailController,
+            enabled: !_codeSent && !isLoading,
+            decoration: InputDecoration(
+              labelText: isKn ? 'ಇಮೇಲ್ ವಿಳಾಸ' : 'Email Address',
+              prefixIcon: const Icon(Icons.email_outlined, size: 20),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+
+          if (_codeSent) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _otpController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: InputDecoration(
+                labelText: isKn ? '6-ಅಂಕಿಯ ಕೋಡ್' : '6-Digit Reset Code',
+                prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _newPasswordController,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                labelText: isKn ? 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್' : 'New Password',
+                prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20),
+                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 20),
+
+          ElevatedButton(
+            onPressed: isLoading ? null : (!_codeSent ? _handleSendResetCode : _handleResetPassword),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xff132C3B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: isLoading
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                  )
+                : Text(
+                    !_codeSent
+                        ? (isKn ? 'ಕೋಡ್ ಕಳುಹಿಸಿ' : 'Send Reset Code')
+                        : (isKn ? 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಿ' : 'Update Password'),
+                    style: GoogleFonts.spaceGrotesk(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+          ),
+
+          const SizedBox(height: 12),
+
+          TextButton(
+            onPressed: widget.onBackToLogin,
+            child: Text(
+              isKn ? 'ಸೈನ್ ಇನ್‌ಗೆ ಹಿಂತಿರುಗಿ' : 'Back to Sign In',
+              style: const TextStyle(color: Color(0xff64748b), fontSize: 13),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+          const Divider(color: Color(0xfff1f5f9), height: 1),
+          const SizedBox(height: 12),
+          const ServerStatusFooterLink(),
+        ],
       ),
     );
   }

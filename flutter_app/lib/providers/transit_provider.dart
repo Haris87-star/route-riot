@@ -12,6 +12,8 @@ import '../services/api_client.dart';
 import '../services/transit_repository.dart';
 import '../services/location_service.dart';
 import '../core/auth/auth_provider.dart';
+import '../core/auth/auth_api_client.dart';
+import '../core/config/server_config.dart';
 
 // ==========================================
 // 1. BASE CONFIGURATION & CLIENT
@@ -30,19 +32,22 @@ class BaseUrlNotifier extends StateNotifier<String> {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(prefKey);
       if (saved != null && saved.trim().isNotEmpty) {
-        state = saved.trim();
+        final sanitized = ServerConfigNotifier.normalizeUrl(saved);
+        state = sanitized;
+        authApiClient.updateBaseUrl(sanitized);
       }
     } catch (_) {}
   }
 
   Future<void> setUrl(String newUrl) async {
-    final trimmed = newUrl.trim();
-    if (trimmed.isEmpty) return;
-    state = trimmed;
+    final sanitized = ServerConfigNotifier.normalizeUrl(newUrl);
+    if (sanitized.isEmpty) return;
+    state = sanitized;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(prefKey, trimmed);
+      await prefs.setString(prefKey, sanitized);
     } catch (_) {}
+    authApiClient.updateBaseUrl(sanitized);
   }
 }
 

@@ -14,6 +14,8 @@ import 'providers/transit_provider.dart';
 import 'services/api_client.dart';
 import 'services/location_service.dart';
 import 'core/auth/auth_provider.dart';
+import 'core/auth/auth_api_client.dart';
+import 'core/config/server_config.dart';
 import 'screens/auth_screens.dart';
 import 'screens/admin_user_management_tab.dart';
 
@@ -49,26 +51,29 @@ class AdminVisionScreen extends StatelessWidget {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   bool initialKannada = false;
-  String? initialBaseUrl;
+  String initialBaseUrl = ApiConstants.defaultBaseUrl;
   try {
     final prefs = await SharedPreferences.getInstance();
     initialKannada = prefs.getBool(KannadaModeNotifier.prefKey) ?? false;
-    initialBaseUrl = prefs.getString(BaseUrlNotifier.prefKey);
+    final saved = prefs.getString(ServerConfigNotifier.prefKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      initialBaseUrl = ServerConfigNotifier.normalizeUrl(saved);
+    }
   } catch (_) {}
 
-  final defaultUrl = (initialBaseUrl != null && initialBaseUrl.trim().isNotEmpty)
-      ? initialBaseUrl.trim()
-      : ApiConstants.defaultBaseUrl;
+  // Synchronize AuthApiClient immediately before runApp
+  authApiClient.updateBaseUrl(initialBaseUrl);
 
   runApp(
     ProviderScope(
       overrides: [
         kannadaModeProvider.overrideWith((ref) => KannadaModeNotifier(initialKannada)),
-        baseUrlConfigProvider.overrideWith((ref) => BaseUrlNotifier(defaultUrl)),
+        serverConfigProvider.overrideWith((ref) => ServerConfigNotifier(initialBaseUrl)),
+        baseUrlConfigProvider.overrideWith((ref) => BaseUrlNotifier(initialBaseUrl)),
         apiClientProvider.overrideWith((ref) {
-          final baseUrl = ref.watch(baseUrlConfigProvider);
+          final config = ref.watch(serverConfigProvider);
           return ApiClient(
-            baseUrl: baseUrl,
+            baseUrl: config.baseUrl,
             tokenProvider: () => ref.read(authProvider).accessToken,
           );
         }),
@@ -2728,7 +2733,7 @@ class _AdminDatabaseBackendTabState extends ConsumerState<AdminDatabaseBackendTa
       String errStr = e.toString();
       if (e is DioException) {
         if (e.type == DioExceptionType.connectionTimeout) {
-          errStr = 'Connection timed out (3s). Verify phone & PC are on Wi-Fi subnet 10.171.237.x';
+          errStr = 'Connection timed out (3s). Verify phone & PC are on Wi-Fi subnet 10.99.158.x';
         } else if (e.type == DioExceptionType.connectionError) {
           errStr = 'Connection refused. Ensure backend daemon is running on port 8000.';
         } else {
@@ -2748,6 +2753,7 @@ class _AdminDatabaseBackendTabState extends ConsumerState<AdminDatabaseBackendTa
     if (rawUrl.isEmpty) return;
 
     final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+    await ref.read(serverConfigProvider.notifier).setBaseUrl(cleanUrl);
     await ref.read(baseUrlConfigProvider.notifier).setUrl(cleanUrl);
 
     // Refresh all transit providers immediately
@@ -2910,7 +2916,7 @@ class _AdminDatabaseBackendTabState extends ConsumerState<AdminDatabaseBackendTa
                 decoration: InputDecoration(
                   labelText: isKannada ? 'ಬ್ಯಾಕೆಂಡ್ URL' : 'Backend URL',
                   labelStyle: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted),
-                  hintText: 'http://10.171.237.225:8000',
+                  hintText: 'http://10.99.158.191:8000',
                   prefixIcon: const Icon(Icons.dns_rounded, size: 18, color: AppTheme.brandPrimary),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.clear_rounded, size: 16),
@@ -2936,11 +2942,11 @@ class _AdminDatabaseBackendTabState extends ConsumerState<AdminDatabaseBackendTa
                     ),
                     const SizedBox(width: 6),
                     ActionChip(
-                      label: Text('10.171.237.225 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                      label: Text('10.99.158.191 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
                       padding: EdgeInsets.zero,
                       backgroundColor: AppTheme.surfaceHigh,
                       onPressed: () {
-                        _urlController.text = 'http://10.171.237.225:8000';
+                        _urlController.text = 'http://10.99.158.191:8000';
                         _testConnection();
                       },
                     ),
@@ -3357,6 +3363,7 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
     if (rawUrl.isEmpty) return;
 
     final cleanUrl = rawUrl.endsWith('/') ? rawUrl.substring(0, rawUrl.length - 1) : rawUrl;
+    await ref.read(serverConfigProvider.notifier).setBaseUrl(cleanUrl);
     await ref.read(baseUrlConfigProvider.notifier).setUrl(cleanUrl);
 
     // Refresh all transit providers immediately
@@ -3480,7 +3487,7 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              isKannada ? 'ಲ್ಯಾಪ್‌ಟಾಪ್‌ನ Wi-Fi IP ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ (ಉದಾ: http://10.171.237.225:8000)' : 'Enter laptop Wi-Fi IP address (e.g., http://10.171.237.225:8000).',
+              isKannada ? 'ಲ್ಯಾಪ್‌ಟಾಪ್‌ನ Wi-Fi IP ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ (ಉದಾ: http://10.99.158.191:8000)' : 'Enter laptop Wi-Fi IP address (e.g., http://10.99.158.191:8000).',
               style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 8),
@@ -3488,7 +3495,7 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
               controller: _urlController,
               style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
               decoration: InputDecoration(
-                hintText: 'http://10.171.237.225:8000',
+                hintText: 'http://10.99.158.191:8000',
                 prefixIcon: const Icon(Icons.dns_rounded, size: 18, color: AppTheme.brandPrimary),
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.clear_rounded, size: 16),
@@ -3515,11 +3522,11 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
                   ),
                   const SizedBox(width: 6),
                   ActionChip(
-                    label: Text('10.171.237.225 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
+                    label: Text('10.99.158.191 (Wi-Fi)', style: GoogleFonts.spaceGrotesk(fontSize: 10.5)),
                     padding: EdgeInsets.zero,
                     backgroundColor: AppTheme.surfaceHigh,
                     onPressed: () {
-                      _urlController.text = 'http://10.171.237.225:8000';
+                      _urlController.text = 'http://10.99.158.191:8000';
                       _testConnection();
                     },
                   ),

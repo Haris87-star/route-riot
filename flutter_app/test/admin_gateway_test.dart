@@ -41,7 +41,7 @@ void main() {
       expect(find.text('BACKEND GATEWAY CONFIGURATION'), findsOneWidget);
       expect(find.text('Save & Connect'), findsOneWidget);
       expect(find.text('Test Connection'), findsOneWidget);
-      expect(find.text('10.171.237.225 (Wi-Fi)'), findsOneWidget);
+      expect(find.text('10.99.158.191 (Wi-Fi)'), findsOneWidget);
 
       // Verify Database Registry header exists
       expect(find.text('SQLITE DATABASE & TELEMETRY REGISTRY'), findsOneWidget);
@@ -75,7 +75,7 @@ void main() {
 
       expect(find.text('Admin Gateway & Settings'), findsOneWidget);
       expect(find.text('FastAPI Backend Gateway URL'), findsOneWidget);
-      expect(find.text('10.171.237.225 (Wi-Fi)'), findsOneWidget);
+      expect(find.text('10.99.158.191 (Wi-Fi)'), findsOneWidget);
       expect(find.text('Save & Connect'), findsOneWidget);
       expect(find.text('Test Connection'), findsOneWidget);
     });

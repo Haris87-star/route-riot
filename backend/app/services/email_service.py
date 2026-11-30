@@ -158,6 +158,7 @@ class EmailService:
                     "delivered": True,
                     "method": "smtp",
                     "recipient": recipient_email,
+                    "dev_payload": dev_payload if settings.ENVIRONMENT != "production" else None,
                     "message": "Verification code dispatched via configured SMTP server."
                 }
             except Exception as e:
