@@ -1,0 +1,2 @@
+# Git keep placeholder for raw dataset files (CSV, Parquet, GTFS)
+# Raw datasets are excluded from Git via .gitignore

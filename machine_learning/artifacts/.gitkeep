@@ -1,0 +1,2 @@
+# Git keep placeholder for model weights (.joblib, .pt, .onnx)
+# Binary artifacts are excluded via .gitignore

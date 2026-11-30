@@ -1,0 +1,20 @@
+# ==============================================================================
+# Route Riot - Machine Learning Dependencies
+# ==============================================================================
+# Data Wrangling & Numerical Processing
+pandas>=2.2.0         # Data manipulation, aggregation, and time-series rolling windows
+numpy>=1.26.0          # Numerical vector operations and matrix transformations
+
+# Machine Learning & Modeling
+scikit-learn>=1.5.0   # Feature transformers, pipelines, cross-validation, and metrics
+xgboost>=2.1.0        # Optimized gradient boosting for tabular occupancy time-series forecasting
+lightgbm>=4.4.0       # High-speed gradient boosting framework with low memory overhead
+joblib>=1.4.0         # Efficient model artifact persistence and serialization
+
+# Exploratory Analysis & Visualization
+matplotlib>=3.9.0     # Metric plotting and residual analysis curves
+seaborn>=0.13.0       # Statistical data visualization of transit congestion distributions
+jupyterlab>=4.2.0     # Interactive notebook environment for rapid prototyping
+
+# Schema & Interop
+pydantic>=2.8.0       # Input validation for inference endpoints

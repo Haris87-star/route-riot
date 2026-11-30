@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Route Riot — Live Bus Camera & Crowd Forecast</title>
+  <link rel="stylesheet" href="hud.css">
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%230066FF'/></svg>">
+</head>
+
+<body>
+
+  <div class="cockpit-grid">
+
+    <!-- ====================================================================
+         1. TOP TELEMETRY BAR (48px height) - WHITE / BLACK / ELECTRIC BLUE
+         ==================================================================== -->
+    <header class="telemetry-bar">
+      <!-- Left: Brand, Live Status & Real Measured Performance -->
+      <div class="telemetry-group-left">
+        <div class="brand-badge">
+          <span>Route Riot</span>
+          <span class="pill-tag">Live</span>
+        </div>
+
+        <div class="status-indicator standby" id="statusIndicator">
+          <span class="status-dot"></span>
+          <span id="statusLabel">Ready</span>
+        </div>
+
+        <div class="telemetry-divider"></div>
+
+        <div class="metric-cluster">
+          <div class="metric-item">
+            <span class="metric-label">FPS</span>
+            <span class="metric-val blue tabular-nums" id="fpsReadout">0.0</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">YOLO MS</span>
+            <span class="metric-val blue tabular-nums" id="latencyReadout">-- ms</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">PAX</span>
+            <span class="metric-val tabular-nums" id="paxReadout">0 / 55</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">MODEL</span>
+            <span class="metric-val tabular-nums" id="modelReadout">yolo26n.pt</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Real Hardware Inputs & Target Fleet Bus -->
+      <div class="telemetry-group-center">
+        <select class="hud-select" id="busSelect" title="Target Bengaluru Bus Stop & Route">
+          <option value="BMTC_356C_HUB_SILK_BOARD|356-C|55|HUB_SILK_BOARD|Central Silk Board Interchange">Silk Board ·
+            356-C (55)</option>
+          <option value="BMTC_356C_HUB_MAJESTIC_KBS|356-C|55|HUB_MAJESTIC_KBS|Kempegowda Bus Station (Majestic KBS)">
+            Majestic KBS · 356-C (55)</option>
+          <option value="BMTC_500D_HUB_HEBBAL|500-D|50|HUB_HEBBAL|Hebbal Flyover & Ring Road Junction">Hebbal · 500-D
+            (50)</option>
+          <option value="BMTC_335E_HUB_MARATHAHALLI|335-E|50|HUB_MARATHAHALLI|Marathahalli Bridge Concourse">
+            Marathahalli · 335-E (50)</option>
+          <option value="BMTC_KIA8_HUB_ECITY_TOLL|KIA-8|45|HUB_ECITY_TOLL|Electronic City Toll Gate (BETL)">Electronic
+            City · KIA-8 (45)</option>
+          <option value="BMTC_215H_HUB_BANASHANKARI|215-H|55|HUB_BANASHANKARI|Banashankari TTMC">Banashankari · 215-H
+            (55)</option>
+          <option value="BMTC_500D_HUB_KR_PURAM|500-D|50|HUB_KR_PURAM|K.R. Puram Hanging Bridge">KR Puram · 500-D (50)
+          </option>
+          <option value="BMTC_335E_HUB_WHITEFIELD_ITPL|335-E|50|HUB_WHITEFIELD_ITPL|ITPL Main Gate (Whitefield)">
+            Whitefield ITPL · 335-E (50)</option>
+          <option value="BMTC_252F_HUB_YESHWANTHPUR|252-F|50|HUB_YESHWANTHPUR|Yeshwanthpur TTMC">Yeshwanthpur · 252-F
+            (50)</option>
+          <option value="BMTC_226N_HUB_KENGERI|226-N|50|HUB_KENGERI|Kengeri TTMC">Kengeri · 226-N (50)</option>
+          <option value="BMTC_285M_HUB_YELAHANKA|285-M|50|HUB_YELAHANKA|Yelahanka Old Town">Yelahanka · 285-M (50)
+          </option>
+          <option value="BMTC_G4_HUB_SHIVAJINAGAR|G-4|50|HUB_SHIVAJINAGAR|Shivajinagar Bus Station">Shivajinagar · G-4
+            (50)</option>
+        </select>
+
+        <select class="hud-select" id="videoSource" title="Hardware Camera Input">
+          <option value="inbuilt">Inbuilt Integrated Camera (Default 0)</option>
+        </select>
+
+        <select class="hud-select" id="audioSource" title="Hardware Microphone Input">
+          <option value="">No Microphone</option>
+        </select>
+      </div>
+
+      <!-- Right: Live Camera Controls, Recording & Export -->
+      <div class="telemetry-group-right">
+        <button class="hud-btn primary-btn" id="cameraToggleBtn"
+          title="Start or Stop Live Hardware Camera & YOLO Detection">
+          START LIVE CAMERA
+        </button>
+
+        <button class="hud-btn rec-btn" id="recBtn" title="Record Real Telemetry Frames">
+          <span class="rec-dot"></span>
+          <span id="recTimer" class="tabular-nums">REC 00:00</span>
+        </button>
+
+        <button class="hud-btn" id="exportJsonBtn" title="Export Real Telemetry as JSON">
+          JSON
+        </button>
+        <button class="hud-btn" id="exportCsvBtn" title="Export Real Telemetry as CSV">
+          CSV
+        </button>
+
+        <button class="hud-btn dock-toggle-btn" id="dockToggleBtn" title="Toggle Inspector Dock">
+          ▶
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         2. CENTER PRIMARY VIEWPORT (Real Camera Feed + Live YOLO Overlays)
+         ==================================================================== -->
+    <main class="viewport-container">
+      <div class="canvas-wrapper">
+        <canvas id="hudCanvas" width="1280" height="720"></canvas>
+        <video id="webcamVideo" playsinline muted autoplay></video>
+
+        <!-- Clean Camera Standby Prompt -->
+        <div class="camera-standby-card" id="cameraStandbyCard">
+          <div class="standby-badge">Live bus camera</div>
+          <h2 class="standby-title">Start your camera to count passengers</h2>
+          <p class="standby-desc">
+            Choose a Bengaluru bus stop above and turn on your camera or enter a bus IP camera address to see real-time
+            passenger counts and crowd forecasts.
+          </p>
+          <div class="standby-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="hud-btn primary-btn large-btn" id="standbyStartCamBtn">
+              Detect with Inbuilt Integrated Camera
+            </button>
+            <button class="hud-btn large-btn" id="btnInbuiltSnapshot">
+              Inbuilt Camera Snapshot
+            </button>
+          </div>
+          <div class="ip-cam-row">
+            <input type="text" id="ipCamUrlInput" class="hud-input"
+              placeholder="Camera address (0 for inbuilt webcam or http://...)" value="0">
+            <button class="hud-btn" id="btnCaptureIpSnapshot">Take snapshot</button>
+          </div>
+        </div>
+
+        <!-- Corner Reticle HUD Markers -->
+        <div class="reticle-corner top-left"></div>
+        <div class="reticle-corner top-right"></div>
+        <div class="reticle-corner bottom-left"></div>
+        <div class="reticle-corner bottom-right"></div>
+
+        <!-- Floating Layer Toggle Pills (Top-Right) -->
+        <div class="layer-toggles-floating">
+          <button class="layer-pill active" id="pillReticle">RETICLE</button>
+          <button class="layer-pill active primary" id="pillYolo">YOLO26n</button>
+          <button class="layer-pill active" id="pillTracks">TRACKS</button>
+          <button class="layer-pill" id="pillThermal">DENSITY</button>
+          <button class="layer-pill active" id="pillHud">HUD</button>
+        </div>
+
+        <!-- Floating Viewport Telemetry Ribbon -->
+        <div class="hud-telemetry-overlay" id="hudOverlay">
+          <div class="hud-block">
+            <div class="hud-block-row">
+              <span class="hud-tag">BUS</span>
+              <span class="hud-val tabular-nums" id="hudBusId">BMTC_356C_VAJRA</span>
+            </div>
+            <div class="hud-block-row">
+              <span class="hud-tag">SOURCE</span>
+              <span class="hud-val" id="hudSource">AWAITING LIVE CAMERA</span>
+            </div>
+          </div>
+
+          <div class="hud-block">
+            <div class="hud-block-row">
+              <span class="hud-tag">DETECTED</span>
+              <span class="hud-val blue tabular-nums" id="hudDetected">0 PERSONS</span>
+              <span class="hud-tag">OCC</span>
+              <span class="hud-val tabular-nums" id="hudOcc">0.0%</span>
+            </div>
+            <div class="hud-block-row">
+              <span class="hud-tag">UTC</span>
+              <span class="hud-val tabular-nums" id="hudUtc">--:--:-- UTC</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         3. RIGHT INSPECTOR DOCK (360px width) - REAL DETECTION & ML FORECAST
+         ==================================================================== -->
+    <aside class="inspector-dock">
+      <div class="dock-header">
+        <span class="dock-title">Bus &amp; crowd info</span>
+        <span class="section-badge tabular-nums" id="syncBadge">Ready</span>
+      </div>
+
+      <div class="dock-scroll-area">
+        <!-- Section 1: Real BMTC XGBoost ML Demand Prediction -->
+        <section class="dock-section">
+          <div class="section-title-bar">
+            <span class="section-title">Crowd forecast</span>
+            <button class="log-mini-btn active" id="btnRunPredict">Refresh</button>
+          </div>
+          <div class="ml-card" id="mlPredictionCard">
+            <div class="ml-top-row">
+              <div>
+                <div class="ml-label">Expected crowd</div>
+                <div class="ml-big-val tabular-nums" id="mlOccVal">--%</div>
+              </div>
+              <div class="ml-pill" id="mlStatusBadge">Waiting</div>
+            </div>
+            <div class="ml-meta-row">
+              <span>Estimated riders: <strong class="tabular-nums" id="mlPaxVal">--</strong></span>
+              <span>Confidence: <strong class="tabular-nums" id="mlConfVal">--</strong></span>
+            </div>
+            <div class="ml-model-name tabular-nums" id="mlModelName">BMTC crowd model</div>
+            <div class="ml-rec" id="mlRecommendation">Click Refresh or start camera to see the live crowd forecast.
+            </div>
+            <div class="ml-hourly-grid" id="mlHourlyGrid"></div>
+          </div>
+        </section>
+
+        <!-- Section 2: Real Measured Waveforms -->
+        <section class="dock-section">
+          <div class="section-title-bar">
+            <span class="section-title">Live activity</span>
+            <span class="section-badge">Live</span>
+          </div>
+
+          <div class="chart-container">
+            <span class="chart-hud-label">YOLO Headcount / Cap</span>
+            <span class="chart-hud-value tabular-nums" id="valHeadcount">0 / 55</span>
+            <canvas id="chartHeadcount" class="chart-canvas" width="320" height="68"></canvas>
+          </div>
+
+          <div class="chart-container">
+            <span class="chart-hud-label">Live Mic Spectrum (32-FFT)</span>
+            <span class="chart-hud-value tabular-nums" id="valAudio">NO MIC</span>
+            <canvas id="chartAudio" class="chart-canvas" width="320" height="68"></canvas>
+          </div>
+
+          <div class="chart-container">
+            <span class="chart-hud-label">YOLO Inference Latency</span>
+            <span class="chart-hud-value tabular-nums" id="valLatency">-- ms</span>
+            <canvas id="chartLatency" class="chart-canvas" width="320" height="68"></canvas>
+          </div>
+        </section>
+
+        <!-- Section 3: Live YOLO Inference Parameters -->
+        <section class="dock-section">
+          <div class="section-title-bar">
+            <span class="section-title">YOLO26n Parameters</span>
+            <span class="section-badge">LIVE EDGE</span>
+          </div>
+
+          <div class="param-control-group">
+            <div class="param-header">
+              <span class="param-name">YOLO Confidence Threshold</span>
+              <span class="param-val tabular-nums" id="valConf">0.45</span>
+            </div>
+            <input type="range" class="hud-slider" id="sliderConf" min="0.15" max="0.90" step="0.05" value="0.45">
+          </div>
+
+          <div class="param-control-group">
+            <div class="param-header">
+              <span class="param-name">NMS IoU Suppression</span>
+              <span class="param-val tabular-nums" id="valNms">0.45</span>
+            </div>
+            <input type="range" class="hud-slider" id="sliderNms" min="0.20" max="0.85" step="0.05" value="0.45">
+          </div>
+
+          <div class="param-control-group">
+            <div class="param-header">
+              <span class="param-name">Inference Poll Interval</span>
+              <span class="param-val tabular-nums" id="valInterval">600 ms</span>
+            </div>
+            <input type="range" class="hud-slider" id="sliderInterval" min="250" max="2000" step="50" value="600">
+          </div>
+        </section>
+
+        <!-- Section 4: Real-Time Event Log -->
+        <section class="dock-section">
+          <div class="event-log-container">
+            <div class="event-log-toolbar">
+              <span class="event-log-title">Live Detection Log</span>
+              <div class="event-log-tools">
+                <button class="log-mini-btn log-filter-chip active" data-filter="ALL">ALL</button>
+                <button class="log-mini-btn log-filter-chip" data-filter="DETECT">DETECT</button>
+                <button class="log-mini-btn log-filter-chip" data-filter="ALERTS">ALERTS</button>
+                <button class="log-mini-btn" id="btnLogPause">PAUSE</button>
+                <button class="log-mini-btn" id="btnLogClear">CLEAR</button>
+              </div>
+            </div>
+            <div class="event-log-entries" id="eventLogEntries"></div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+  </div>
+
+  <script src="hud.js"></script>
+</body>
+
+</html>

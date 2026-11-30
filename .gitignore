@@ -1,0 +1,122 @@
+# ==============================================================================
+# Route Riot - Comprehensive Git Ignore Rules
+# ==============================================================================
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.secret
+
+# Python Bytecode & Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+
+# Local Databases & Storage
+*.db
+*.sqlite
+*.sqlite3
+route_riot.db
+
+# Machine Learning - Datasets (Exclude raw & heavy processed data; keep structure)
+machine_learning/dataset/raw/*
+!machine_learning/dataset/raw/.gitkeep
+machine_learning/dataset/processed/*
+!machine_learning/dataset/processed/.gitkeep
+*.parquet
+*.h5
+*.feather
+
+# Machine Learning - Serialized Models & Heavy Artifacts
+machine_learning/artifacts/*
+!machine_learning/artifacts/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.joblib
+*.pkl
+*.bin
+
+# Video Feeds, CCTV Recordings & Heavy Media
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints/
+*-checkpoint.ipynb
+
+# Flutter & Dart Build Artifacts
+*.apk
+*.aab
+flutter_app/.dart_tool/
+flutter_app/.flutter-plugins
+flutter_app/.flutter-plugins-dependencies
+flutter_app/.packages
+flutter_app/build/
+flutter_app/ephemeral/
+flutter_app/android/.gradle/
+flutter_app/android/app/build/
+flutter_app/ios/Pods/
+flutter_app/ios/.symlinks/
+flutter_app/ios/Flutter/Flutter.framework
+flutter_app/ios/Flutter/Flutter.podspec
+flutter_app/linux/flutter/ephemeral/
+flutter_app/windows/flutter/ephemeral/
+flutter_app/macos/Flutter/ephemeral/
+
+# Operating System & IDE Files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# Log Files
+*.log
+logs/

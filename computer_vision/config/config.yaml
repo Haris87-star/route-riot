@@ -1,0 +1,39 @@
+# ==============================================================================
+# Route Riot - Computer Vision Pipeline Configuration
+# ==============================================================================
+
+edge_device:
+  sensor_id: "BUS-8042"
+  capacity: 50
+  location_label: "Front Door - Entry/Exit"
+
+# Video Source:
+# For Android Phone IP Webcam: "http://<PHONE_IP>:8080/video"
+# For Local USB Webcam: 0
+# For RTSP Stream: "rtsp://<user>:<pass>@<ip>:554/stream1"
+# For Sample Video: "sample_bus_door.mp4"
+video_source:
+  source_path: "http://192.168.1.150:8080/video"
+  frame_width: 1280
+  frame_height: 720
+  target_fps: 30
+
+detection:
+  model_weights: "yolo26n.pt"  # Ultralytics YOLO26 nano model
+  confidence_threshold: 0.45
+  iou_threshold: 0.45
+  target_classes: [0]          # 0 = person in COCO dataset
+
+tracking:
+  tracker_type: "bytetrack.yaml"
+  track_thresh: 0.25
+  match_thresh: 0.80
+  track_buffer: 30
+
+counting:
+  line_orientation: "horizontal"
+  line_coordinates:
+    start: [150, 360]
+    end: [1130, 360]
+  direction_in: "top_to_bottom"
+  direction_out: "bottom_to_top"
