@@ -28,7 +28,9 @@ class SensorReading:
         confidence: float,
         timestamp: Optional[datetime] = None,
         is_simulated: bool = False,
-        raw_telemetry: Optional[Dict[str, Any]] = None
+        raw_telemetry: Optional[Dict[str, Any]] = None,
+        is_reliable: bool = True,
+        status: str = "NORMAL",
     ):
         self.bus_id = bus_id
         self.source = source
@@ -38,6 +40,8 @@ class SensorReading:
         self.confidence = confidence
         self.timestamp = timestamp or datetime.now(timezone.utc)
         self.is_simulated = is_simulated
+        self.is_reliable = is_reliable and (confidence > 0.0)
+        self.status = "UNAVAILABLE" if self.confidence <= 1e-6 else status
         self.raw_telemetry = raw_telemetry or {}
 
     def to_fastapi_payload(self) -> Dict[str, Any]:
@@ -48,7 +52,12 @@ class SensorReading:
             "passenger_count": self.passenger_count,
             "capacity": self.capacity,
             "occupancy_percentage": self.occupancy_percentage,
-            "timestamp": self.timestamp.isoformat()
+            "confidence": self.confidence,
+            "is_reliable": self.is_reliable,
+            "status": self.status,
+            "is_simulated": self.is_simulated,
+            "timestamp": self.timestamp.isoformat(),
+            "raw_telemetry": self.raw_telemetry,
         }
 
 
@@ -125,14 +134,18 @@ class FusedSensorFusionEngine:
         total_w = w_yolo + w_tof
 
         if total_w <= 1e-6:
-            # Fallback to equal weighting if both sensors report zero or near-zero confidence
-            fused_count = int(round((yolo_reading.passenger_count + tof_reading.passenger_count) / 2.0))
-            fused_confidence = 0.50
-            w_yolo_norm, w_tof_norm = 0.50, 0.50
+            # When both sensors report zero or near-zero confidence, data is unreliable and unavailable
+            fused_count = 0
+            fused_confidence = 0.0
+            w_yolo_norm, w_tof_norm = 0.0, 0.0
+            is_reliable = False
+            telemetry_status = "UNAVAILABLE"
         else:
             fused_count = int(round((yolo_reading.passenger_count * w_yolo + tof_reading.passenger_count * w_tof) / total_w))
             fused_confidence = min(0.99, max(w_yolo, w_tof) + 0.05)
             w_yolo_norm, w_tof_norm = round(w_yolo / total_w, 2), round(w_tof / total_w, 2)
+            is_reliable = True
+            telemetry_status = "CRUSH" if (fused_count / max(1, yolo_reading.capacity)) >= 0.8 else "NORMAL"
 
         capacity = max(1, yolo_reading.capacity if yolo_reading.capacity > 1 else tof_reading.capacity)
         # Clamping to valid range [0, capacity]
@@ -145,10 +158,14 @@ class FusedSensorFusionEngine:
             capacity=capacity,
             confidence=fused_confidence,
             is_simulated=bool(yolo_reading.is_simulated or tof_reading.is_simulated),
+            is_reliable=is_reliable,
+            status=telemetry_status,
             raw_telemetry={
                 "yolo_count": yolo_reading.passenger_count,
                 "tof_count": tof_reading.passenger_count,
                 "fusion_weights": {"w_yolo": w_yolo_norm, "w_tof": w_tof_norm},
                 "zero_confidence_fallback": total_w <= 1e-6,
+                "is_reliable": is_reliable,
+                "telemetry_status": telemetry_status,
             }
         )

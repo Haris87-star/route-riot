@@ -1119,8 +1119,8 @@ def get_stop_live_telemetry(
         det_stop = det.get("stop_id")
         det_norm_route = det.get("normalized_route") or _normalize_route(det.get("route_id"))
         is_direct = (det_stop and det_stop == stop_id) or (det_norm_route and det_norm_route in norm_route_set)
-        # Always include active live detections (such as Test Bus RR_BUS_01 or active live stream) so other devices see them immediately
-        if is_direct or det.get("bus_id") == "RR_BUS_01" or det.get("has_live_detection"):
+        # Strictly attach live detections that belong to this stop or are operating on one of its connected routes
+        if is_direct:
             if det not in matching_detections:
                 matching_detections.append(det)
             if det_norm_route:

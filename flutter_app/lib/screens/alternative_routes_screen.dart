@@ -708,9 +708,9 @@ class _AlternativeRoutesScreenState extends ConsumerState<AlternativeRoutesScree
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: OutlinedButton.icon(
-                                    icon: const Icon(Icons.qr_code_rounded, size: 14),
-                                    label: const Text('Buy Ticket'),
-                                    onPressed: () => context.push('/passes'),
+                                    icon: const Icon(Icons.radar_rounded, size: 14),
+                                    label: const Text('Track Bus'),
+                                    onPressed: () => context.go('/radar'),
                                     style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8)),
                                   ),
                                 ),

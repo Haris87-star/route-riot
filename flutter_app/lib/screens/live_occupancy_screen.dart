@@ -360,22 +360,21 @@ class _LiveOccupancyScreenState extends ConsumerState<LiveOccupancyScreen> {
                     ),
                   ),
                 ),
-              if (reservation.isConfirmed)
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.qr_code_2_rounded),
-                    label: const Text('View Dynamic Namma Pass (Berth 14A)'),
-                    onPressed: () {
-                      context.push('/passes');
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.statusAvailable,
-                      foregroundColor: AppTheme.textInverse,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.alt_route_rounded, size: 18),
+                  label: Text(isKannada ? 'ಕಡಿಮೆ ಜನಸಂದಣಿಯ ಪರ್ಯಾಯ ಬಸ್ಸುಗಳು' : 'Find Less Crowded Alternative Buses'),
+                  onPressed: () {
+                    context.push('/redirection');
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF00A896),
+                    side: const BorderSide(color: Color(0xFF00A896)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
+              ),
               const SizedBox(height: 24),
 
               // ==========================================

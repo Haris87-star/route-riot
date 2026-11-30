@@ -10,7 +10,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/bus_search_screen.dart';
 import 'screens/radar_screen.dart';
-import 'screens/passes_screen.dart';
+import 'screens/saved_routes_screen.dart';
 import 'screens/live_occupancy_screen.dart';
 import 'screens/crowd_prediction_screen.dart';
 import 'screens/alternative_routes_screen.dart';
@@ -66,8 +66,10 @@ final _router = GoRouter(
           index = 1;
         } else if (loc.startsWith('/radar')) {
           index = 2;
-        } else if (loc.startsWith('/passes')) {
+        } else if (loc.startsWith('/saved')) {
           index = 3;
+        } else if (loc.startsWith('/settings')) {
+          index = 4;
         }
         return MainScaffold(selectedIndex: index, child: child);
       },
@@ -89,8 +91,16 @@ final _router = GoRouter(
           builder: (context, state) => const RadarScreen(),
         ),
         GoRoute(
+          path: '/saved',
+          builder: (context, state) => const SavedRoutesScreen(),
+        ),
+        GoRoute(
           path: '/passes',
-          builder: (context, state) => const PassesScreen(),
+          redirect: (context, state) => '/saved',
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsScreen(),
         ),
       ],
     ),
@@ -161,11 +171,6 @@ final _router = GoRouter(
       path: '/analytics',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) => const AnalyticsScreen(),
-    ),
-    GoRoute(
-      path: '/settings',
-      parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const SettingsScreen(),
     ),
     GoRoute(
       path: '/about',

@@ -90,7 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           const SizedBox(height: 24),
 
-          // 5. Quick Access to Specialized Screens (Directory, Map, Passes)
+          // 5. Quick Access to Specialized Screens (Directory, Redirection, Saved Routes)
           _buildQuickAccessShortcuts(context, isKannada),
           const SizedBox(height: 32),
         ],
@@ -629,9 +629,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onTap: () => context.push('/redirection'),
           ),
           _shortcutItem(
-            icon: Icons.confirmation_number_rounded,
-            label: isKannada ? 'ಬಸ್ ಪಾಸ್' : 'Bus Passes',
-            onTap: () => context.go('/passes'),
+            icon: Icons.bookmark_border_rounded,
+            label: isKannada ? 'ಉಳಿಸಿದ ಮಾರ್ಗಗಳು' : 'Saved Routes',
+            onTap: () => context.go('/saved'),
           ),
         ],
       ),

@@ -576,166 +576,6 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     );
   }
 
-  void _showSeatReservationSheet(BuildContext context, TransitUnitModel unit) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) {
-        String selectedBerth = '14A';
-        return Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-          decoration: const BoxDecoration(
-            color: AppTheme.surfaceCard,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-            border:
-                Border(top: BorderSide(color: AppTheme.brandPrimary, width: 2)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                      color: AppTheme.borderContrast,
-                      borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: unit.primaryColor.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                              color: unit.primaryColor.withValues(alpha: 0.5)),
-                        ),
-                        child: Text(
-                          unit.unitCode,
-                          style: GoogleFonts.spaceGrotesk(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: unit.primaryColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'RESERVE SEAT / TOKEN',
-                        style: GoogleFonts.spaceGrotesk(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppTheme.statusAvailable.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${unit.availableSeats} AVAILABLE',
-                      style: GoogleFonts.spaceGrotesk(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.statusAvailable,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '${unit.operatorLabel} • ${unit.modelName}',
-                style: GoogleFonts.spaceGrotesk(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary),
-              ),
-              Text(
-                unit.corridorTitle,
-                style: GoogleFonts.dmSans(
-                    fontSize: 11.5, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceDim,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.borderSubtle),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.timer_outlined,
-                        size: 15, color: AppTheme.brandPrimary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '90s lock timer starts upon confirmation. Digital token is backed by BMTC Namma Pass.',
-                        style: GoogleFonts.dmSans(
-                            fontSize: 11, color: AppTheme.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10)),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                      label: Text('Confirm Berth $selectedBerth'),
-                      onPressed: () {
-                        ref
-                            .read(seatReservationProvider.notifier)
-                            .selectSeat(selectedBerth);
-                        ref
-                            .read(seatReservationProvider.notifier)
-                            .confirmReservation();
-                        Navigator.pop(ctx);
-                        context.push('/passes');
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.brandPrimary,
-                        foregroundColor: AppTheme.textInverse,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isKannada = ref.watch(kannadaModeProvider);
@@ -2488,15 +2328,15 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                 fontSize: 10.5, color: AppTheme.textSecondary),
           ),
           trailing: ElevatedButton(
-            onPressed: () => _showSeatReservationSheet(context, unit),
+            onPressed: () => context.push('/cabin/${unit.id}'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: unit.primaryColor,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: const Size(50, 26),
+              backgroundColor: const Color(0xFF132C3B),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(60, 26),
             ),
-            child: Text('Reserve',
+            child: Text('Live Load',
                 style: GoogleFonts.spaceGrotesk(
-                    fontSize: 10, color: Colors.white)),
+                    fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white)),
           ),
         );
       },

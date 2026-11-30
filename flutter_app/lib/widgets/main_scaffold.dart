@@ -30,7 +30,10 @@ class MainScaffold extends ConsumerWidget {
         context.go('/radar');
         break;
       case 3:
-        context.go('/passes');
+        context.go('/saved');
+        break;
+      case 4:
+        context.go('/settings');
         break;
     }
   }
@@ -46,10 +49,13 @@ class MainScaffold extends ConsumerWidget {
     if (location.startsWith('/radar')) {
       return 2;
     }
-    if (location.startsWith('/passes')) {
+    if (location.startsWith('/saved')) {
       return 3;
     }
-    return selectedIndex.clamp(0, 3);
+    if (location.startsWith('/settings')) {
+      return 4;
+    }
+    return selectedIndex.clamp(0, 4);
   }
 
   @override
@@ -183,11 +189,11 @@ class MainScaffold extends ConsumerWidget {
                       onTap: () => context.go('/radar'),
                     ),
                     _desktopNavItem(
-                      icon: Icons.confirmation_number_outlined,
-                      activeIcon: Icons.confirmation_number_rounded,
-                      label: isKannada ? 'ಪಾಸ್' : 'Bus Pass',
+                      icon: Icons.bookmark_border_rounded,
+                      activeIcon: Icons.bookmark_rounded,
+                      label: isKannada ? 'ಉಳಿಸಿದ ಮಾರ್ಗಗಳು' : 'Saved Routes',
                       isSelected: activeIndex == 3,
-                      onTap: () => context.go('/passes'),
+                      onTap: () => context.go('/saved'),
                     ),
                     _desktopNavItem(
                       icon: Icons.place_outlined,
@@ -200,8 +206,8 @@ class MainScaffold extends ConsumerWidget {
                       icon: Icons.settings_outlined,
                       activeIcon: Icons.settings_rounded,
                       label: isKannada ? 'ಸೆಟ್ಟಿಂಗ್ಸ್' : 'Settings',
-                      isSelected: false,
-                      onTap: () => context.push('/settings'),
+                      isSelected: activeIndex == 4,
+                      onTap: () => context.go('/settings'),
                     ),
                     const Spacer(),
                     Padding(
@@ -390,17 +396,22 @@ class MainScaffold extends ConsumerWidget {
           NavigationDestination(
             icon: const Icon(Icons.directions_bus_outlined),
             selectedIcon: const Icon(Icons.directions_bus_rounded),
-            label: isKannada ? 'ಮಾರ್ಗಗಳು' : 'Routes',
+            label: isKannada ? 'ಮಾರ್ಗಗಳು' : 'Find Bus',
           ),
           NavigationDestination(
             icon: const Icon(Icons.map_outlined),
             selectedIcon: const Icon(Icons.map_rounded),
-            label: isKannada ? 'ನಕ್ಷೆ' : 'Map',
+            label: isKannada ? 'ನಕ್ಷೆ' : 'Live Map',
           ),
           NavigationDestination(
-            icon: const Icon(Icons.confirmation_number_outlined),
-            selectedIcon: const Icon(Icons.confirmation_number_rounded),
-            label: isKannada ? 'ಪಾಸ್' : 'Pass',
+            icon: const Icon(Icons.bookmark_border_rounded),
+            selectedIcon: const Icon(Icons.bookmark_rounded),
+            label: isKannada ? 'ಉಳಿಸಿದವು' : 'Saved',
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings_rounded),
+            label: isKannada ? 'ಸೆಟ್ಟಿಂಗ್ಸ್' : 'Settings',
           ),
         ],
       ),
@@ -547,14 +558,14 @@ class MainScaffold extends ConsumerWidget {
               },
             ),
             _drawerTile(
-              icon: Icons.confirmation_number_outlined,
-              title: isKannada ? 'ನಮ್ಮ ಪಾಸ್' : 'Bus pass',
+              icon: Icons.bookmark_border_rounded,
+              title: isKannada ? 'ಉಳಿಸಿದ ಮಾರ್ಗಗಳು' : 'Saved routes',
               subtitle: isKannada
-                  ? 'ಡಿಜಿಟಲ್ ಪಾಸ್ ಮತ್ತು ವಾಲೆಟ್'
-                  : 'Digital pass and wallet',
+                  ? 'ದೈನಂದಿನ ಪ್ರಯಾಣ ಕಾರಿಡಾರ್‌ಗಳು'
+                  : 'Daily commute corridors',
               onTap: () {
                 Navigator.pop(context);
-                context.go('/passes');
+                context.go('/saved');
               },
             ),
             const Divider(color: AppTheme.borderSubtle),

@@ -104,11 +104,12 @@ def test_fused_sensor_fusion_zero_confidence_division():
         confidence=0.0,
     )
 
-    # Must NOT raise ZeroDivisionError
+    # Must NOT raise ZeroDivisionError and must return UNAVAILABLE with confidence 0.0
     fused = FusedSensorFusionEngine.fuse(yolo_reading, tof_reading)
     assert fused.source == TelemetrySource.FUSED_SENSOR
-    assert fused.passenger_count == 31
-    assert fused.confidence == 0.50
+    assert fused.confidence == 0.0
+    assert fused.is_reliable is False
+    assert fused.status == "UNAVAILABLE"
     assert fused.raw_telemetry["zero_confidence_fallback"] is True
 
     # Test weighted fusion when confidence is present
