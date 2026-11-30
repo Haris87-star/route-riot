@@ -68,6 +68,33 @@ class Settings(BaseSettings):
     ADMIN_API_KEY: str = "route_riot_admin_secret_token_2026"
     SENSOR_INGEST_API_KEY: str = "dev_sensor_secret_key_12345"
 
+    # Centralized JWT Authentication
+    JWT_SECRET_KEY: str = "route_riot_super_secure_jwt_secret_key_change_in_production_2026"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS: int = 24
+    PASSWORD_RESET_TOKEN_EXPIRE_HOURS: int = 1
+
+    # Brute-force & Rate Limiting Policies
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = 5
+    AUTH_RATE_LIMIT_LOCKOUT_MINUTES: int = 15
+
+    # Protected Server-Side Administrator Access Key
+    ADMIN_ACCESS_KEY: str = "RR-ADMIN-SECURE-KEY-2026-X99"
+    ADMIN_ACCESS_KEY_HASH: str = ""
+
+    # Real Configurable SMTP Configuration
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "no-reply@routeriot.bmtc.gov.in"
+    SMTP_FROM_NAME: str = "Route Riot Transit Security"
+    SMTP_TLS: bool = True
+    FRONTEND_BASE_URL: str = "http://localhost:3000"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

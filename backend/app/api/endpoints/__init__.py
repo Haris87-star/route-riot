@@ -7,6 +7,8 @@ from backend.app.api.endpoints.analytics import router as analytics_router
 from backend.app.api.endpoints.sensor import router as sensor_router
 from backend.app.api.endpoints.detect import router as detect_router
 from backend.app.api.endpoints.stops import router as stops_router
+from backend.app.api.endpoints.auth import router as auth_router
+from backend.app.api.endpoints.admin_users import router as admin_users_router
 
 __all__ = [
     "health_router",
@@ -18,4 +20,6 @@ __all__ = [
     "sensor_router",
     "detect_router",
     "stops_router",
+    "auth_router",
+    "admin_users_router",
 ]

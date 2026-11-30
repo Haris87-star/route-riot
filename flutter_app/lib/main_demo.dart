@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'demo/demo_state.dart';
 import 'demo/demo_radar_canvas.dart';
+import 'core/auth/auth_provider.dart';
+import 'screens/auth_screens.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +47,29 @@ class _DemoMainScaffoldState extends ConsumerState<DemoMainScaffold> {
   Widget build(BuildContext context) {
     final demoState = ref.watch(demoEngineProvider);
     final isKannada = demoState.isKannada;
+    final authState = ref.watch(authProvider);
+
+    // Require authenticated user (with offline grace support for presentation)
+    if (!authState.isAuthenticated) {
+      if (authState.status == AuthStatus.unverified) {
+        return AuthScaffold(
+          title: isKannada ? 'ಇಮೇಲ್ ದೃಢೀಕರಣ' : 'Verify Email',
+          child: VerifyEmailScreen(
+            initialEmail: authState.pendingVerificationEmail,
+            onVerified: () => ref.read(authProvider.notifier).checkSession(allowOfflineGrace: true),
+          ),
+        );
+      }
+      return AuthScaffold(
+        title: isKannada ? 'ಡೆಮೊ ಪ್ರವೇಶ ದೃಢೀಕರಣ' : 'Demo Authentication',
+        child: LoginScreen(
+          isAdminMode: false,
+          onLoginSuccess: () {
+            ref.read(authProvider.notifier).checkSession(allowOfflineGrace: true);
+          },
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xfff8fafc),
@@ -71,9 +96,13 @@ class _DemoMainScaffoldState extends ConsumerState<DemoMainScaffold> {
                           const Icon(Icons.school_rounded, size: 13, color: Color(0xff92400e)),
                           const SizedBox(width: 5),
                           Text(
-                            isKannada
-                                ? 'ಡೆಮೊ ಮೋಡ್ • ಶೈಕ್ಷಣಿಕ ಪ್ರಸ್ತುತಿ (100% ಸ್ವತಂತ್ರ)'
-                                : 'DEMO MODE • ACADEMIC PRESENTATION (100% STANDALONE)',
+                            authState.isOfflineAuth
+                                ? (isKannada
+                                    ? 'ಡೆಮೊ ಮೋಡ್ • ಆಫ್‌ಲೈನ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ (${authState.offlineGraceDaysRemaining ?? 7} ದಿನಗಳ ಅವಧಿ)'
+                                    : 'DEMO MODE • OFFLINE AUTHENTICATED (${authState.offlineGraceDaysRemaining ?? 7}D GRACE)')
+                                : (isKannada
+                                    ? 'ಡೆಮೊ ಮೋಡ್ • ಶೈಕ್ಷಣಿಕ ಪ್ರಸ್ತುತಿ (100% ಸ್ವತಂತ್ರ)'
+                                    : 'DEMO MODE • ACADEMIC PRESENTATION (100% STANDALONE)'),
                             style: GoogleFonts.spaceGrotesk(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
@@ -156,6 +185,17 @@ class _DemoMainScaffoldState extends ConsumerState<DemoMainScaffold> {
                               content: Text(isKannada ? 'ಡೆಮೊ ಪುನರಾರಂಭಿಸಲಾಗಿದೆ' : 'Demo reset to baseline.'),
                               duration: const Duration(seconds: 1),
                             ),
+                          );
+                        },
+                      ),
+                      // Account Profile
+                      IconButton(
+                        icon: const Icon(Icons.account_circle_outlined, size: 20, color: Color(0xff132c3b)),
+                        tooltip: isKannada ? 'ಖಾತೆ ವಿವರಗಳು' : 'Profile & Logout',
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => const UserProfileDialog(),
                           );
                         },
                       ),

@@ -13,6 +13,9 @@ import 'core/theme/app_theme.dart';
 import 'providers/transit_provider.dart';
 import 'services/api_client.dart';
 import 'services/location_service.dart';
+import 'core/auth/auth_provider.dart';
+import 'screens/auth_screens.dart';
+import 'screens/admin_user_management_tab.dart';
 
 /// Embedded Vision & Admin Screen for the Commuter App Navigation Shell
 class AdminVisionScreen extends StatelessWidget {
@@ -147,6 +150,20 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
   Widget build(BuildContext context) {
     final isKannada = ref.watch(kannadaModeProvider);
     final isOnlineAsync = ref.watch(backendHealthProvider);
+    final authState = ref.watch(authProvider);
+
+    // Enforce 3-factor administrator authentication before exposing console
+    if (!authState.isAuthenticated || !(authState.user?.isAdmin ?? false)) {
+      return AuthScaffold(
+        title: isKannada ? 'ನಿರ್ವಾಹಕ ಲಾಗಿನ್' : 'Admin Sign In',
+        child: LoginScreen(
+          isAdminMode: true,
+          onLoginSuccess: () {
+            ref.read(authProvider.notifier).checkSession();
+          },
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.voidCanvas,
@@ -258,6 +275,16 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
                     tooltip: isKannada ? 'ನಿರ್ವಾಹಕ ಗೇಟ್‌ವೇ ಮತ್ತು ಸಂಯೋಜನೆಗಳು' : 'Admin Gateway & Settings',
                     onPressed: () => _openAdminSettingsModal(context),
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.account_circle_outlined, size: 22, color: AppTheme.brandPrimary),
+                    tooltip: isKannada ? 'ನಿರ್ವಾಹಕ ಪ್ರೊಫೈಲ್ ಮತ್ತು ಲಾಗ್ ಔಟ್' : 'Admin Profile & Logout',
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (ctx) => const UserProfileDialog(),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -272,6 +299,7 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
           AdminPredictionTab(),
           AdminDatabaseBackendTab(),
           AdminHardwareDiagnosticsTab(),
+          AdminUserManagementTab(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -304,6 +332,11 @@ class _AdminScaffoldScreenState extends ConsumerState<AdminScaffoldScreen> {
             icon: const Icon(Icons.sensors_outlined),
             selectedIcon: const Icon(Icons.sensors),
             label: isKannada ? 'ಸೆನ್ಸರ್‌ಗಳು' : 'Sensors',
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.manage_accounts_outlined),
+            selectedIcon: const Icon(Icons.manage_accounts),
+            label: isKannada ? 'ಬಳಕೆದಾರರು' : 'Users',
           ),
         ],
       ),

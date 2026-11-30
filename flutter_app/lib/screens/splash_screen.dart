@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/transit_provider.dart';
+import '../core/auth/auth_provider.dart';
 
 /// Minimal, friendly Splash Screen
 class SplashScreen extends ConsumerStatefulWidget {
@@ -36,6 +37,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     await Future.delayed(const Duration(milliseconds: 1100));
     if (!mounted) return;
+
+    final auth = ref.read(authProvider);
+    if (!auth.isAuthenticated) {
+      if (auth.status == AuthStatus.unverified) {
+        context.go('/verify-email');
+      } else {
+        context.go('/login');
+      }
+      return;
+    }
 
     final completedOnboarding = ref.read(onboardingCompletedProvider);
     if (completedOnboarding) {

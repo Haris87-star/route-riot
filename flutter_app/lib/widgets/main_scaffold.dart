@@ -6,6 +6,8 @@ import '../core/theme/app_theme.dart';
 import '../providers/transit_provider.dart';
 import '../screens/bus_stops_directory_screen.dart';
 import '../services/location_service.dart';
+import '../core/auth/auth_provider.dart';
+import '../screens/auth_screens.dart';
 
 /// Clean, minimal passenger navigation shell
 class MainScaffold extends ConsumerWidget {
@@ -374,6 +376,19 @@ class MainScaffold extends ConsumerWidget {
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
           ),
+          IconButton(
+            icon: const Icon(Icons.account_circle_outlined,
+                size: 22, color: AppTheme.brandPrimary),
+            tooltip: isKannada ? 'ಪ್ರೊಫೈಲ್ ಮತ್ತು ಲಾಗ್ ಔಟ್' : 'Profile & Logout',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => UserProfileDialog(
+                  onLogoutCompleted: () => context.go('/login'),
+                ),
+              );
+            },
+          ),
         ],
       ),
       body: Column(
@@ -588,6 +603,19 @@ class MainScaffold extends ConsumerWidget {
               onTap: () {
                 Navigator.pop(context);
                 context.push('/about');
+              },
+            ),
+            const Divider(color: AppTheme.borderSubtle),
+            _drawerTile(
+              icon: Icons.logout_rounded,
+              title: isKannada ? 'ಲಾಗ್ ಔಟ್' : 'Sign Out',
+              subtitle: isKannada ? 'ಖಾತೆಯಿಂದ ನಿರ್ಗಮಿಸಿ' : 'Revoke session and sign out',
+              onTap: () async {
+                Navigator.pop(context);
+                await ref.read(authProvider.notifier).logout();
+                if (context.mounted) {
+                  context.go('/login');
+                }
               },
             ),
           ],

@@ -28,6 +28,8 @@ from backend.app.api.endpoints import (
     sensor_router,
     detect_router,
     stops_router,
+    auth_router,
+    admin_users_router,
 )
 from backend.app.api.endpoints.stops import load_bengaluru_stops
 
@@ -179,6 +181,8 @@ app.include_router(analytics_router)
 app.include_router(sensor_router)
 app.include_router(detect_router)
 app.include_router(stops_router)
+app.include_router(auth_router)
+app.include_router(admin_users_router)
 
 # Also mount under /api/v1 prefix for API versioning compatibility
 app.include_router(health_router, prefix=settings.API_V1_STR)
@@ -190,6 +194,8 @@ app.include_router(analytics_router, prefix=settings.API_V1_STR)
 app.include_router(sensor_router, prefix=settings.API_V1_STR)
 app.include_router(detect_router, prefix=settings.API_V1_STR)
 app.include_router(stops_router, prefix=settings.API_V1_STR)
+app.include_router(auth_router, prefix=settings.API_V1_STR)
+app.include_router(admin_users_router, prefix=settings.API_V1_STR)
 
 
 # Mount High-Precision Industrial Telemetry & Tactical HUD Workstation

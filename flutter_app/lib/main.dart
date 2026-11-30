@@ -23,6 +23,7 @@ import 'screens/bus_stops_directory_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'providers/transit_provider.dart';
 import 'main_admin.dart';
+import 'screens/auth_screens.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +53,44 @@ final _router = GoRouter(
     GoRoute(
       path: '/splash',
       builder: (context, state) => const SplashScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => AuthScaffold(
+        title: 'Sign In',
+        child: LoginScreen(
+          onRegisterSelected: () => context.go('/register'),
+          onForgotPasswordSelected: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Please contact support or register a new commuter account.')),
+            );
+          },
+          onLoginSuccess: () => context.go('/home'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/register',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => AuthScaffold(
+        title: 'Register',
+        child: RegisterScreen(
+          onLoginSelected: () => context.go('/login'),
+          onRegistrationSuccess: () => context.go('/verify-email'),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/verify-email',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => AuthScaffold(
+        title: 'Verify Email',
+        child: VerifyEmailScreen(
+          onVerified: () => context.go('/login'),
+          onBackToLogin: () => context.go('/login'),
+        ),
+      ),
     ),
     GoRoute(
       path: '/onboarding',

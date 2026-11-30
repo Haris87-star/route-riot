@@ -55,6 +55,7 @@ coverage.xml
 
 # Local Databases & Storage
 *.db
+*.db.bak*
 *.sqlite
 *.sqlite3
 route_riot.db

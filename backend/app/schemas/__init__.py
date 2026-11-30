@@ -9,6 +9,26 @@ from backend.app.schemas.sensor import SensorDataRequest, SensorDataResponse
 from backend.app.schemas.prediction import PredictionRequest, PredictionResponse, HourlyForecastPoint
 from backend.app.schemas.route import RouteBase, RouteResponse
 from backend.app.schemas.analytics import AnalyticsSummaryResponse
+from backend.app.schemas.auth import (
+    UserRegisterRequest,
+    UserVerifyEmailRequest,
+    ResendVerificationRequest,
+    UserLoginRequest,
+    AdminLoginRequest,
+    TokenRefreshRequest,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+    UpdateProfileRequest,
+    DeleteAccountRequest,
+    UserResponse,
+    AuthResponse,
+    SessionResponse,
+    AdminUserStatsResponse,
+    LoginActivityResponse,
+    AdminAuditLogResponse,
+    AdminUserDetailResponse,
+    GenericMessageResponse,
+)
 
 __all__ = [
     "HealthResponse",
@@ -24,4 +44,22 @@ __all__ = [
     "RouteBase",
     "RouteResponse",
     "AnalyticsSummaryResponse",
+    "UserRegisterRequest",
+    "UserVerifyEmailRequest",
+    "ResendVerificationRequest",
+    "UserLoginRequest",
+    "AdminLoginRequest",
+    "TokenRefreshRequest",
+    "ForgotPasswordRequest",
+    "ResetPasswordRequest",
+    "UpdateProfileRequest",
+    "DeleteAccountRequest",
+    "UserResponse",
+    "AuthResponse",
+    "SessionResponse",
+    "AdminUserStatsResponse",
+    "LoginActivityResponse",
+    "AdminAuditLogResponse",
+    "AdminUserDetailResponse",
+    "GenericMessageResponse",
 ]
