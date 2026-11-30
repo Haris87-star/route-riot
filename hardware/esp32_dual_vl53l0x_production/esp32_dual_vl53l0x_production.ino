@@ -65,10 +65,22 @@
 // ============================================================================
 // CALIBRATION & DETECTION THRESHOLDS (in Millimeters)
 // ============================================================================
-#define TRIGGER_DISTANCE_MM    1300  // Object detected when distance <= this threshold
-#define RELEASE_DISTANCE_MM    1450  // Object cleared when distance > this threshold (hysteresis)
-#define MIN_VALID_DISTANCE_MM  40    // Optical minimum validity ceiling
-#define MAX_VALID_DISTANCE_MM  2100  // Doorway height ceiling limit
+// Initial Tabletop Calibration Mode (Hand pass demonstration)
+// Set to 300 mm / 380 mm for bench testing. For physical bus doorway installation,
+// change TABLETOP_CALIBRATION_MODE to false (1300 mm / 1450 mm).
+#define TABLETOP_CALIBRATION_MODE true
+
+#if TABLETOP_CALIBRATION_MODE
+  #define TRIGGER_DISTANCE_MM    300   // Tabletop bench detection threshold (300 mm)
+  #define RELEASE_DISTANCE_MM    380   // Tabletop bench release threshold with hysteresis (380 mm)
+  #define MIN_VALID_DISTANCE_MM  30    // Optical minimum validity ceiling
+  #define MAX_VALID_DISTANCE_MM  800   // Tabletop demonstration envelope ceiling limit
+#else
+  #define TRIGGER_DISTANCE_MM    1300  // Doorway height detection threshold (1300 mm)
+  #define RELEASE_DISTANCE_MM    1450  // Doorway height release threshold with hysteresis (1450 mm)
+  #define MIN_VALID_DISTANCE_MM  40    // Optical minimum validity ceiling
+  #define MAX_VALID_DISTANCE_MM  2100  // Doorway height ceiling limit
+#endif
 #define CROSSING_TIMEOUT_MS    2500  // Max duration allowed for crossing before abort/stationary
 #define PASSAGE_DEBOUNCE_MS    350   // Minimum lockout between consecutive passengers
 #define SETTLE_DELAY_MS        150   // Clear settle delay before re-arming gate

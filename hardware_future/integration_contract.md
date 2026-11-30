@@ -1,6 +1,6 @@
 # Hardware & Edge Device Integration Contract
 
-This document defines the interface specification between embedded hardware edge gateways (ESP32, VL53L5CX Time-of-Flight sensors) and the Route Riot backend ingestion service.
+This document defines the interface specification between embedded hardware edge gateways (ESP32, Dual STMicroelectronics VL53L0X Time-of-Flight sensors) and the Route Riot backend ingestion service.
 
 ---
 
@@ -8,13 +8,13 @@ This document defines the interface specification between embedded hardware edge
 
 | Component | ESP32 Pin | Sensor Pin | Description |
 | :--- | :--- | :--- | :--- |
-| **Power** | `3.3V` | `VIN` | 3.3V DC Regulated Rail (< 150mA) |
+| **Power** | `3.3V` | `VIN` | 3.3V DC Regulated Rail (< 150mA combined) |
 | **Ground** | `GND` | `GND` | Common Ground Reference |
-| **I2C Data** | `GPIO 21` | `SDA` | I2C Serial Data (4.7kΩ pullup) |
-| **I2C Clock** | `GPIO 22` | `SCL` | I2C Serial Clock (4.7kΩ pullup) |
-| **Sensor 1 XSHUT** | `GPIO 18` | `LPN / XSHUT` | Enable pin for Outer Doorway Sensor |
-| **Sensor 2 XSHUT** | `GPIO 19` | `LPN / XSHUT` | Enable pin for Inner Cabin Sensor |
-| **Door Switch** | `GPIO 4` | `OUT` | Magnetic Reed Switch (Active LOW with pullup) |
+| **I2C Data** | `GPIO 21` | `SDA` | I2C Serial Data (shared bus, 4.7kΩ pullup) |
+| **I2C Clock** | `GPIO 22` | `SCL` | I2C Serial Clock (shared bus, 4.7kΩ pullup) |
+| **Sensor A XSHUT** | `GPIO 18` | `XSHUT` | Shutdown pin for Outer Doorway Sensor (Dynamic Addr: `0x30`) |
+| **Sensor B XSHUT** | `GPIO 19` | `XSHUT` | Shutdown pin for Inner Cabin Sensor (Dynamic Addr: `0x31`) |
+| **Door Switch** | `GPIO 4` | `OUT` | Magnetic Reed Switch (Active LOW with pullup; defaults to `UNKNOWN` if not present) |
 | **Status LED** | `GPIO 2` | `ANODE` | Integrated On-board LED indicator |
 
 ---
@@ -26,14 +26,15 @@ This document defines the interface specification between embedded hardware edge
    - **Measurement**: Panoramic passenger seat and aisle detection.
    - **Update Rate**: 1–2 Hz real-time synchronization.
 
-2. **Doorway Time-of-Flight Break-Beam (ESP32 + VL53L5CX)**:
-   - **Primary Role**: High-speed millisecond passage detection (entry vs exit).
-   - **Measurement**: Z-distance threshold interruption (2100mm ceiling down to 1750mm head level).
-   - **Update Rate**: Event-triggered on boarding/alighting.
+2. **Doorway Time-of-Flight Break-Beam (ESP32 + Dual VL53L0X)**:
+   - **Primary Role**: High-speed millisecond passage detection (directional entry vs exit).
+   - **Measurement**: Ranging distance threshold interruption (Tabletop bench: 300mm / 380mm; Doorway: 1300mm / 1450mm).
+   - **Update Rate**: Event-triggered on boarding/alighting; periodic keepalive heartbeat every 15s.
 
 3. **Reconciliation Invariant**:
    - Camera and ToF counts are **never blindly added together**.
    - The ToF sensor maintains an incremental doorway accumulator (`total_boardings - total_alightings`).
+   - Periodic ToF keepalive heartbeats (`HEARTBEAT`) update device health and connectivity but **never** overwrite the authoritative YOLO camera occupancy or reset counts to zero.
    - When bus doors close and bus leaves the transit bay (`speed > 5 km/h`), the cabin camera performs a ground-truth scan, synchronizing the authoritative headcount.
 
 ---

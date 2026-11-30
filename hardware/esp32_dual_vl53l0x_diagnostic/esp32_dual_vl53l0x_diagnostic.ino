@@ -33,8 +33,15 @@
 #define ADDR_SENSOR_A      0x30
 #define ADDR_SENSOR_B      0x31
 
-#define TRIGGER_DIST_MM    1300
-#define RELEASE_DIST_MM    1450
+#define TABLETOP_CALIBRATION_MODE true
+
+#if TABLETOP_CALIBRATION_MODE
+  #define TRIGGER_DIST_MM    300   // Tabletop bench threshold (300 mm)
+  #define RELEASE_DIST_MM    380   // Tabletop bench release (380 mm)
+#else
+  #define TRIGGER_DIST_MM    1300  // Doorway threshold (1300 mm)
+  #define RELEASE_DIST_MM    1450  // Doorway release (1450 mm)
+#endif
 
 Adafruit_VL53L0X sensorA = Adafruit_VL53L0X();
 Adafruit_VL53L0X sensorB = Adafruit_VL53L0X();

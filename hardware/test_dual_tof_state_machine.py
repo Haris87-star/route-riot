@@ -326,5 +326,38 @@ def test_07_passage_debounce_lockout():
     assert fsm.passenger_count == 1
 
 
+def test_08_tabletop_calibration_mode():
+    """Verify state machine behavior under Tabletop Calibration Mode (300mm trigger, 380mm release)"""
+    tabletop_fsm = DualVL53L0XStateMachine(trigger_dist_mm=300, release_dist_mm=380)
+    t = 8000
+
+    # 1. Idle state (bench ceiling at 500mm > 380mm)
+    tabletop_fsm.update(500, 500, t)
+    assert tabletop_fsm.state == GateState.GATE_IDLE
+
+    # 2. Hand passes over Sensor A at 220mm (<= 300mm trigger)
+    t += 50
+    tabletop_fsm.update(220, 500, t)
+    assert tabletop_fsm.state == GateState.GATE_A_FIRST
+
+    # 3. Hand spans both sensors (A: 240mm, B: 230mm)
+    t += 50
+    tabletop_fsm.update(240, 230, t)
+    assert tabletop_fsm.state == GateState.GATE_BOTH_BOARDING
+
+    # 4. Hand moves over Sensor B only (A clears to 420mm > 380mm, B at 250mm)
+    t += 50
+    tabletop_fsm.update(420, 250, t)
+    assert tabletop_fsm.state == GateState.GATE_B_BOARDING
+
+    # 5. Hand completely clears gate (A: 500mm, B: 500mm)
+    t += 50
+    res = tabletop_fsm.update(500, 500, t)
+    assert res == "PASSENGER_IN"
+    assert tabletop_fsm.state == GateState.GATE_IDLE
+    assert tabletop_fsm.passenger_count == 1
+    assert tabletop_fsm.boardings == 1
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
