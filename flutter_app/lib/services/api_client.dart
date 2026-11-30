@@ -421,6 +421,11 @@ class ApiClient {
     return await _dio.get('${ApiConstants.stopsEndpoint}/corridors/heatmap');
   }
 
+  /// Fetches physical and simulated hardware sensor connectivity metrics
+  Future<Response> getSensorStatus() async {
+    return await _dio.get('/sensors/status');
+  }
+
   /// Plans multi-modal journey with live crowd bypass prioritization
   Future<Response> planJourney({
     required String originId,

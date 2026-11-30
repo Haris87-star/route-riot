@@ -1077,7 +1077,27 @@ final latestLiveDetectionProvider =
         'detections': const [],
       };
     }
-    await Future.delayed(const Duration(milliseconds: 600));
+    await Future.delayed(const Duration(milliseconds: 2000));
+  }
+});
+
+/// Live Hardware Sensor Connectivity Metrics from GET /sensors/status
+final hardwareStatusProvider = StreamProvider<Map<String, dynamic>>((ref) async* {
+  final client = ref.watch(apiClientProvider);
+  while (true) {
+    try {
+      final res = await client.getSensorStatus();
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        yield res.data as Map<String, dynamic>;
+      }
+    } catch (_) {
+      yield {
+        'total_sensors': 0,
+        'online_count': 0,
+        'sensors': const [],
+      };
+    }
+    await Future.delayed(const Duration(seconds: 4));
   }
 });
 

@@ -60,7 +60,228 @@ class MainScaffold extends ConsumerWidget {
     final lastSyncTime = ref.watch(lastSyncTimeProvider);
     ref.watch(autoReconnectionProvider);
     final activeIndex = _calculateActiveIndex(context);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 800;
 
+    Widget offlineBanner = (isOffline || (isOnlineAsync.hasValue && !isOnlineAsync.value!))
+        ? Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            color: const Color(0xFFFFF3CD),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, size: 16, color: Color(0xFF856404)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isKannada
+                        ? 'ಆಫ್‌ಲೈನ್ ಮೋಡ್ · ಕೊನೆಯ ಸಿಂಕ್ ಮಾಹಿತಿ (${lastSyncTime != null ? "${lastSyncTime.hour}:${lastSyncTime.minute.toString().padLeft(2, '0')}" : "ಸ್ಥಳೀಯ ಸಂಗ್ರಹ"})'
+                        : 'Offline Mode · Showing Cached Data (${lastSyncTime != null ? "${lastSyncTime.hour}:${lastSyncTime.minute.toString().padLeft(2, '0')}" : "Local Cache"})',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF856404),
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {
+                    ref.invalidate(backendHealthProvider);
+                    ref.invalidate(fleetStatusProvider);
+                    ref.invalidate(routesProvider);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      isKannada ? 'ಮರುಪ್ರಯತ್ನಿಸಿ' : 'Retry',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF856404),
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : const SizedBox.shrink();
+
+    if (isDesktop) {
+      return Scaffold(
+        backgroundColor: AppTheme.voidCanvas,
+        body: Row(
+          children: [
+            // Responsive Desktop Sidebar
+            Container(
+              width: 240,
+              decoration: const BoxDecoration(
+                color: Color(0xFF132C3B),
+                border: Border(right: BorderSide(color: AppTheme.borderSubtle)),
+              ),
+              child: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF00A896),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 20),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                isKannada ? 'ರೂಟ್ ರಯಟ್' : 'Route Riot',
+                                style: GoogleFonts.spaceGrotesk(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            isKannada ? 'ಸ್ಮಾರ್ಟ್ ಸಾರಿಗೆ ಜಾಲ' : 'Smart Transit Network',
+                            style: GoogleFonts.dmSans(fontSize: 12, color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    const SizedBox(height: 12),
+                    _desktopNavItem(
+                      icon: Icons.dashboard_outlined,
+                      activeIcon: Icons.dashboard_rounded,
+                      label: isKannada ? 'ಮುಖಪುಟ' : 'Dashboard',
+                      isSelected: activeIndex == 0,
+                      onTap: () => context.go('/home'),
+                    ),
+                    _desktopNavItem(
+                      icon: Icons.directions_bus_outlined,
+                      activeIcon: Icons.directions_bus_rounded,
+                      label: isKannada ? 'ಮಾರ್ಗಗಳು' : 'Routes & Search',
+                      isSelected: activeIndex == 1,
+                      onTap: () => context.go('/routes'),
+                    ),
+                    _desktopNavItem(
+                      icon: Icons.map_outlined,
+                      activeIcon: Icons.map_rounded,
+                      label: isKannada ? 'ಲೈವ್ ನಕ್ಷೆ' : 'Live Map',
+                      isSelected: activeIndex == 2,
+                      onTap: () => context.go('/radar'),
+                    ),
+                    _desktopNavItem(
+                      icon: Icons.confirmation_number_outlined,
+                      activeIcon: Icons.confirmation_number_rounded,
+                      label: isKannada ? 'ಪಾಸ್' : 'Bus Pass',
+                      isSelected: activeIndex == 3,
+                      onTap: () => context.go('/passes'),
+                    ),
+                    _desktopNavItem(
+                      icon: Icons.place_outlined,
+                      activeIcon: Icons.place_rounded,
+                      label: isKannada ? 'ಎಲ್ಲಾ ನಿಲ್ದಾಣಗಳು' : 'Stop Directory',
+                      isSelected: false,
+                      onTap: () => context.push('/stops'),
+                    ),
+                    _desktopNavItem(
+                      icon: Icons.settings_outlined,
+                      activeIcon: Icons.settings_rounded,
+                      label: isKannada ? 'ಸೆಟ್ಟಿಂಗ್ಸ್' : 'Settings',
+                      isSelected: false,
+                      onTap: () => context.push('/settings'),
+                    ),
+                    const Spacer(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: isOnlineAsync.maybeWhen(
+                                      data: (ok) => ok ? const Color(0xFF00A896) : const Color(0xFFFFB703),
+                                      orElse: () => Colors.white38,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  isOnlineAsync.maybeWhen(
+                                    data: (ok) => ok ? 'Online' : 'Offline',
+                                    orElse: () => 'Connecting',
+                                  ),
+                                  style: GoogleFonts.dmSans(fontSize: 12, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                            InkWell(
+                              onTap: () => ref.read(kannadaModeProvider.notifier).state = !isKannada,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF00A896),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isKannada ? 'EN' : 'ಕನ್ನಡ',
+                                  style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Constrained Desktop Content Canvas
+            Expanded(
+              child: Column(
+                children: [
+                  offlineBanner,
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1200),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Mobile Layout
     return Scaffold(
       backgroundColor: AppTheme.voidCanvas,
       drawer: _buildSimpleDrawer(context, isKannada, ref),
@@ -151,49 +372,7 @@ class MainScaffold extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          if (isOffline || (isOnlineAsync.hasValue && !isOnlineAsync.value!))
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              color: const Color(0xFFFFF3CD),
-              child: Row(
-                children: [
-                  const Icon(Icons.cloud_off_rounded, size: 16, color: Color(0xFF856404)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isKannada
-                          ? 'ಆಫ್‌ಲೈನ್ ಮೋಡ್ · ಕೊನೆಯ ಸಿಂಕ್ ಮಾಹಿತಿ (${lastSyncTime != null ? "${lastSyncTime.hour}:${lastSyncTime.minute.toString().padLeft(2, '0')}" : "ಸ್ಥಳೀಯ ಸಂಗ್ರಹ"})'
-                          : 'Offline Mode · Showing Cached Data (${lastSyncTime != null ? "${lastSyncTime.hour}:${lastSyncTime.minute.toString().padLeft(2, '0')}" : "Local Cache"})',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF856404),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () {
-                      ref.invalidate(backendHealthProvider);
-                      ref.invalidate(fleetStatusProvider);
-                      ref.invalidate(routesProvider);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      child: Text(
-                        isKannada ? 'ಮರುಪ್ರಯತ್ನಿಸಿ' : 'Retry',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF856404),
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          offlineBanner,
           Expanded(child: child),
         ],
       ),
@@ -224,6 +403,48 @@ class MainScaffold extends ConsumerWidget {
             label: isKannada ? 'ಪಾಸ್' : 'Pass',
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _desktopNavItem({
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isSelected ? Colors.white.withValues(alpha: 0.15) : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(isSelected ? activeIcon : icon,
+                    size: 19,
+                    color: isSelected ? const Color(0xFF00A896) : Colors.white70),
+                const SizedBox(width: 12),
+                Text(
+                  label,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    color: isSelected ? Colors.white : Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
