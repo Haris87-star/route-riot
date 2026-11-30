@@ -82,6 +82,8 @@ class HardwareSensorManager:
         Validates event, updates internal headcount, clamps to legal bounds,
         and synchronizes to SQLite LatestOccupancy state.
         """
+        from backend.app.services.occupancy_service import occupancy_service
+
         sensor_id = payload.sensor_id.strip()
         bus_id = payload.bus_id.strip()
         event_type_str = payload.event_type.value if hasattr(payload.event_type, "value") else str(payload.event_type)
@@ -104,16 +106,19 @@ class HardwareSensorManager:
 
             # Retrieve or register sensor state
             if sensor_id not in self._sensors:
+                # Inherit existing authoritative occupancy so ESP32 reboot does NOT reset count to zero
+                existing_occ = bus_repo.get_latest_occupancy(db, bus_id=bus_id)
+                initial_count = existing_occ.passenger_count if existing_occ else 0
                 self._sensors[sensor_id] = {
                     "sensor_id": sensor_id,
                     "bus_id": bus_id,
-                    "sensor_type": "SIMULATED_TOF" if payload.is_simulated else "VL53L5CX_TOF",
+                    "sensor_type": "SIMULATED_TOF" if payload.is_simulated else "DUAL_VL53L0X",
                     "is_simulated": payload.is_simulated,
                     "first_seen": now_utc,
                     "last_seen": now_utc,
                     "total_boardings": 0,
                     "total_alightings": 0,
-                    "current_headcount": 0,
+                    "current_headcount": initial_count,
                     "last_event": None,
                 }
 
@@ -128,7 +133,7 @@ class HardwareSensorManager:
 
             # If hardware reported absolute headcount, use that; otherwise calculate delta
             old_headcount = sensor_data["current_headcount"]
-            if payload.current_headcount is not None:
+            if payload.current_headcount is not None and event_type_str != HardwareEvent.HEARTBEAT.value:
                 new_headcount = payload.current_headcount
             else:
                 delta = payload.count_delta
@@ -141,7 +146,7 @@ class HardwareSensorManager:
                     sensor_data["total_alightings"] += abs(delta)
                     new_headcount = old_headcount + delta
                 else:
-                    # HEARTBEAT or SNAPSHOT
+                    # HEARTBEAT probe: preserve existing headcount without modifying
                     new_headcount = old_headcount
 
             # Clamping rules:
@@ -162,23 +167,25 @@ class HardwareSensorManager:
                 "is_simulated": payload.is_simulated,
             }
 
-        # Persist updated headcount to SQLite LatestOccupancy state
         pct = round((new_headcount / max(1, capacity)) * 100.0, 1)
-        source_tag = "SIMULATED_TOF" if payload.is_simulated else "ESP32_TOF_SENSOR"
 
-        occ_req = OccupancyCreateRequest(
-            bus_id=bus_id,
-            source=source_tag,
-            passenger_count=new_headcount,
-            capacity=capacity,
-            occupancy_percentage=pct,
-            timestamp=now_utc,
-        )
-        try:
-            from backend.app.services.occupancy_service import occupancy_service
-            occupancy_service.process_occupancy_update(db, occ_req)
-        except Exception as exc:
-            logger.warning(f"Error persisting sensor occupancy update: {exc}")
+        # Invariant: Heartbeats are device keepalives and must NEVER overwrite valid camera occupancy!
+        # Only actual passage events (IN, OUT, SNAPSHOT) synchronize to LatestOccupancy.
+        if event_type_str != HardwareEvent.HEARTBEAT.value:
+            source_tag = "SIMULATED_TOF" if payload.is_simulated else "ESP32_TOF_SENSOR"
+
+            occ_req = OccupancyCreateRequest(
+                bus_id=bus_id,
+                source=source_tag,
+                passenger_count=new_headcount,
+                capacity=capacity,
+                occupancy_percentage=pct,
+                timestamp=now_utc,
+            )
+            try:
+                occupancy_service.process_occupancy_update(db, occ_req)
+            except Exception as exc:
+                logger.warning(f"Error persisting sensor occupancy update: {exc}")
 
         logger.info(
             f"[Hardware Sensor Event] {sensor_id} ({'SIM' if payload.is_simulated else 'HW'}) on {bus_id} -> "

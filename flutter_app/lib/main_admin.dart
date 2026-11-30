@@ -3692,18 +3692,38 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
 // ============================================================================
 // TAB 5: IOT & HARDWARE SENSOR FUSION DIAGNOSTICS
 // ============================================================================
+final hardwareSensorsStatusProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+  try {
+    final api = ref.watch(apiClientProvider);
+    final res = await api.getSensorStatus();
+    if (res.statusCode == 200 && res.data is Map) {
+      return (res.data as Map).cast<String, dynamic>();
+    }
+  } catch (_) {}
+  return {
+    'total_sensors': 0,
+    'online_count': 0,
+    'physical_sensors_online': 0,
+    'simulated_sensors_online': 0,
+    'sensors': <Map<String, dynamic>>[],
+  };
+});
+
 class AdminHardwareDiagnosticsTab extends ConsumerWidget {
   const AdminHardwareDiagnosticsTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fleetOps = ref.watch(fleetOperationsProvider);
+    final sensorsAsync = ref.watch(hardwareSensorsStatusProvider);
+    final isKn = ref.watch(kannadaModeProvider);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Header Banner
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppTheme.surfaceCard,
             borderRadius: BorderRadius.circular(12),
@@ -3714,26 +3734,217 @@ class AdminHardwareDiagnosticsTab extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.sensors_rounded, color: AppTheme.brandPrimary, size: 20),
-                  const SizedBox(width: 8),
-                  Text('ESP32 & VL53L1X 940nm ToF HARDWARE SENSORS', style: GoogleFonts.spaceGrotesk(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.brandPrimary)),
+                  const Icon(Icons.sensors_rounded, color: AppTheme.brandPrimary, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isKn ? 'ESP32 ಮತ್ತು ಡ್ಯುಯಲ್ VL53L0X ಹಾರ್ಡ್‌ವೇರ್ ಗೇಟ್‌ವೇ' : 'ESP32 & DUAL VL53L0X HARDWARE GATEWAY',
+                      style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.brandPrimary),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded, size: 20, color: AppTheme.brandPrimary),
+                    tooltip: isKn ? 'ಮರುಪರಿಶೀಲಿಸಿ' : 'Probe Status',
+                    onPressed: () => ref.refresh(hardwareSensorsStatusProvider),
+                  ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
-                'Hardware interface for passenger counting. Connects dual 940nm ToF flight sensors over I2C/CAN-bus to verify YOLO26n camera headcounts against electronic ticketing machine (ETM) audits.',
-                style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textSecondary),
+                isKn
+                    ? 'ಭೌತಿಕ ಪ್ರಯಾಣಿಕ ಎಣಿಕೆ ಇಂಟರ್ಫೇಸ್: GPIO 18/19 XSHUT ಮತ್ತು I2C 0x30/0x31 ವಿಳಾಸಗಳೊಂದಿಗೆ ಡ್ಯುಯಲ್ VL53L0X ಸೆನ್ಸರ್‌ಗಳನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ.'
+                    : 'Physical passenger counting interface: Dual STMicroelectronics VL53L0X Time-of-Flight sensors on shared I2C (SDA=21, SCL=22) with independent XSHUT pins (GPIO 18=0x30, GPIO 19=0x31).',
+                style: GoogleFonts.dmSans(fontSize: 11.5, color: AppTheme.textSecondary),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
+
+        // Live Sensors Status Section
+        sensorsAsync.when(
+          data: (data) {
+            final total = data['total_sensors'] as int? ?? 0;
+            final online = data['online_count'] as int? ?? 0;
+            final physical = data['physical_sensors_online'] as int? ?? 0;
+            final sensorsList = (data['sensors'] as List?)?.cast<Map<dynamic, dynamic>>() ?? [];
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // KPI Summary Row
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.borderSubtle),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isKn ? 'ಒಟ್ಟು ಸೆನ್ಸರ್‌ಗಳು' : 'Total Sensors', style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                            const SizedBox(height: 4),
+                            Text('$total', style: GoogleFonts.spaceGrotesk(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.borderSubtle),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isKn ? 'ಭೌತಿಕ ಹಾರ್ಡ್‌ವೇರ್' : 'Physical Online', style: const TextStyle(fontSize: 11, color: AppTheme.statusAvailable)),
+                            const SizedBox(height: 4),
+                            Text('$physical', style: GoogleFonts.spaceGrotesk(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.statusAvailable)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.borderSubtle),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isKn ? 'ಆನ್‌ಲೈನ್ ಸ್ಥಿತಿ' : 'Gateway Status', style: const TextStyle(fontSize: 11, color: AppTheme.brandPrimary)),
+                            const SizedBox(height: 4),
+                            Text(online > 0 ? 'ACTIVE' : 'STANDBY', style: GoogleFonts.spaceGrotesk(fontSize: 15, fontWeight: FontWeight.w700, color: online > 0 ? AppTheme.statusAvailable : AppTheme.statusModerate)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // Registered Sensors List
+                if (sensorsList.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.voidCanvas,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: Center(
+                      child: Text(
+                        isKn ? 'ಯಾವುದೇ ಭೌತಿಕ ESP32 ಸೆನ್ಸರ್‌ಗಳು ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ. ಹಾರ್ಡ್‌ವೇರ್ ಬೂಟ್ ಆದಾಗ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ನೋಂದಾಯಿಸುತ್ತದೆ.' : 'No active ESP32 edge gateways registered. Physical hardware will register on boot via POST /sensors/ingest.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                      ),
+                    ),
+                  )
+                else
+                  ...sensorsList.map((s) {
+                    final sid = s['sensor_id']?.toString() ?? 'ESP32_UNKNOWN';
+                    final bid = s['bus_id']?.toString() ?? 'BMTC_BUS';
+                    final stype = s['sensor_type']?.toString() ?? 'DUAL_VL53L0X';
+                    final status = s['status']?.toString() ?? 'OFFLINE';
+                    final isSim = s['is_simulated'] == true;
+                    final boardings = s['total_boardings'] ?? 0;
+                    final alightings = s['total_alightings'] ?? 0;
+                    final headcount = s['current_headcount'] ?? 0;
+                    final lastSec = s['seconds_since_last_seen'] ?? 0;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceCard,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: status == 'ONLINE' ? AppTheme.statusAvailable : AppTheme.borderSubtle),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: status == 'ONLINE' ? AppTheme.statusAvailable : AppTheme.statusCrush,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(sid, style: GoogleFonts.spaceGrotesk(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isSim ? Colors.amber.withValues(alpha: 0.15) : const Color(0xff0F766E).withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isSim ? 'SIMULATED' : 'PHYSICAL HARDWARE',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSim ? Colors.amber[800] : const Color(0xff0F766E),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text('Bus: $bid  |  Sensor Model: $stype  |  Last Seen: ${lastSec}s ago', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Text('Boarding (+): $boardings', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.statusAvailable)),
+                              const SizedBox(width: 14),
+                              Text('Alighting (-): $alightings', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.statusCrush)),
+                              const Spacer(),
+                              Text('Reconciled Pax: $headcount', style: GoogleFonts.spaceGrotesk(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.brandPrimary)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            );
+          },
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+          error: (err, _) => Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text('Sensor probe error: $err', style: const TextStyle(fontSize: 11, color: Colors.red)),
+          ),
+        ),
+        const SizedBox(height: 16),
 
         // Live CAN-Bus Serial Stream
-        Text('CAN-BUS & SERIAL TELEMETRY LOGS', style: GoogleFonts.spaceGrotesk(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+        Text(isKn ? 'ಕ್ಯಾನ್-ಬಸ್ ಮತ್ತು ಸೀರಿಯಲ್ ಟೆಲಿಮೆಟ್ರಿ ಲಾಗ್‌ಗಳು' : 'CAN-BUS & SERIAL TELEMETRY LOGS (115200 BAUD)', style: GoogleFonts.spaceGrotesk(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
         const SizedBox(height: 6),
         Container(
-          height: 240,
+          height: 220,
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: AppTheme.voidCanvas,

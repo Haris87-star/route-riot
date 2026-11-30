@@ -105,6 +105,61 @@ def test_simulated_sensor_event_and_non_negative_clamping(client):
     assert sim_sensor["current_headcount"] >= 0
 
 
+def test_heartbeat_isolation_from_authoritative_occupancy(client):
+    """
+    Invariants:
+    1. Heartbeats from ESP32 edge gateways must NEVER overwrite valid camera/operational occupancy.
+    2. A rebooted ESP32 sensor must inherit the current authoritative headcount instead of resetting to 0.
+    """
+    sensor_headers = {"X-API-KEY": "dev_sensor_secret_key_12345"}
+
+    # 1. Simulate YOLO camera setting authoritative cabin occupancy to 25 passengers
+    client.post("/occupancy", json={
+        "bus_id": "BMTC_356C_VAJRA",
+        "passenger_count": 25,
+        "capacity": 50,
+        "occupancy_percentage": 50.0,
+        "source": "YOLO26N_CAMERA"
+    })
+
+    # Verify occupancy is 25
+    bus_resp = client.get("/bus-status/BMTC_356C_VAJRA")
+    assert bus_resp.status_code == 200
+    assert bus_resp.json()["passenger_count"] == 25
+
+    # 2. ESP32 gateway sends a keepalive HEARTBEAT with count_delta: 0
+    hb_resp = client.post("/sensors/ingest", json={
+        "sensor_id": "ESP32_REBOOTED_01",
+        "bus_id": "BMTC_356C_VAJRA",
+        "event_type": "HEARTBEAT",
+        "count_delta": 0,
+        "is_simulated": False,
+        "event_id": "HB_TEST_101"
+    }, headers=sensor_headers)
+    assert hb_resp.status_code == 200
+
+    # 3. CRITICAL INVARIANT: Bus status MUST STILL be 25, NOT overwritten with 0!
+    bus_resp_after = client.get("/bus-status/BMTC_356C_VAJRA")
+    assert bus_resp_after.status_code == 200
+    assert bus_resp_after.json()["passenger_count"] == 25
+
+    # 4. Now a real PASSENGER_IN arrives at the door
+    in_resp = client.post("/sensors/ingest", json={
+        "sensor_id": "ESP32_REBOOTED_01",
+        "bus_id": "BMTC_356C_VAJRA",
+        "event_type": "PASSENGER_IN",
+        "count_delta": 1,
+        "is_simulated": False,
+        "event_id": "BOARD_EVT_201"
+    }, headers=sensor_headers)
+    assert in_resp.status_code == 200
+    assert in_resp.json()["current_headcount"] == 26
+
+    # 5. Bus occupancy incremented idempotently to 26
+    bus_resp_in = client.get("/bus-status/BMTC_356C_VAJRA")
+    assert bus_resp_in.json()["passenger_count"] == 26
+
+
 def test_fused_sensor_fusion_zero_confidence_division():
     from hardware_future.sensor_adapter import (
         SensorReading,

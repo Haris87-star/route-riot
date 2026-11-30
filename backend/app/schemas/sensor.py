@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class SensorType(str, Enum):
-    TOF_SENSOR = "TOF_SENSOR"          # VL53L5CX Time-of-Flight 8x8 Depth Matrix
+    TOF_SENSOR = "TOF_SENSOR"          # Dual VL53L0X Time-of-Flight Array
+    DUAL_VL53L0X = "DUAL_VL53L0X"      # Confirmed Dual VL53L0X Hardware Break-Beam
     IR_BREAKBEAM = "IR_BREAKBEAM"      # Dual IR Gate
     ULTRASONIC = "ULTRASONIC"          # Overhead Ultrasonic Transceiver
     LOAD_CELL = "LOAD_CELL"            # Suspension Strain Gauge

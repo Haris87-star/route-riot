@@ -14,6 +14,10 @@ venv.bak/
 .env
 .env.*
 !.env.example
+secrets.h
+!secrets.example.h
+hardware/**/secrets.h
+!hardware/**/secrets.example.h
 *.pem
 *.key
 *.cert
