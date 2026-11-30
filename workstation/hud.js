@@ -92,6 +92,9 @@
 
     el.statusIndicator = document.getElementById('statusIndicator');
     el.statusLabel = document.getElementById('statusLabel');
+    el.hwIndicator = document.getElementById('hwIndicator');
+    el.hwDot = document.getElementById('hwDot');
+    el.hwLabel = document.getElementById('hwLabel');
     el.fpsReadout = document.getElementById('fpsReadout');
     el.latencyReadout = document.getElementById('latencyReadout');
     el.paxReadout = document.getElementById('paxReadout');
@@ -916,6 +919,75 @@
     URL.revokeObjectURL(url);
   }
 
+  // --- Background Resilient Telemetry Polling (Non-blocking) ---
+  let bgPollTimer = null;
+  async function pollBackgroundTelemetry() {
+    if (state.cameraActive) return;
+
+    try {
+      const [healthResp, hwResp, latestResp] = await Promise.allSettled([
+        fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(2000) }),
+        fetch(`${API_BASE}/sensors/status`, { signal: AbortSignal.timeout(2000) }),
+        fetch(`${API_BASE}/detect/latest?bus_id=${state.busId}`, { signal: AbortSignal.timeout(2000) })
+      ]);
+
+      if (healthResp.status === 'fulfilled' && healthResp.value.ok) {
+        if (el.statusIndicator) {
+          el.statusIndicator.className = 'status-indicator nominal';
+          el.statusLabel.textContent = 'Backend Online';
+        }
+      } else {
+        if (el.statusIndicator) {
+          el.statusIndicator.className = 'status-indicator critical';
+          el.statusLabel.textContent = 'Backend Offline';
+        }
+      }
+
+      if (hwResp.status === 'fulfilled' && hwResp.value.ok) {
+        const hwData = await hwResp.value.json();
+        if (el.hwIndicator) {
+          if (hwData.online_count > 0) {
+            el.hwIndicator.className = 'status-indicator nominal';
+            el.hwLabel.textContent = `ESP32 ToF: ${hwData.online_count} Online`;
+          } else {
+            el.hwIndicator.className = 'status-indicator standby';
+            el.hwLabel.textContent = 'ESP32: Standby';
+          }
+        }
+      }
+
+      if (latestResp.status === 'fulfilled' && latestResp.value.ok) {
+        const latestData = await latestResp.value.json();
+        if (latestData && latestData.has_live_detection) {
+          applyLiveDetectionResponse(latestData);
+          try {
+            localStorage.setItem('route_riot_hud_last_known', JSON.stringify(latestData));
+          } catch (_) {}
+        }
+      } else {
+        const cached = localStorage.getItem('route_riot_hud_last_known');
+        if (cached && !state.cameraActive) {
+          try {
+            const parsed = JSON.parse(cached);
+            parsed.source = `${parsed.source || 'CACHE'} (Last Known)`;
+            applyLiveDetectionResponse(parsed);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {
+      if (el.statusIndicator) {
+        el.statusIndicator.className = 'status-indicator critical';
+        el.statusLabel.textContent = 'Backend Offline';
+      }
+    }
+  }
+
+  function startBackgroundStatePolling() {
+    if (bgPollTimer) clearInterval(bgPollTimer);
+    pollBackgroundTelemetry();
+    bgPollTimer = setInterval(pollBackgroundTelemetry, 2000);
+  }
+
   // --- Render Loop ---
   let frameCount = 0;
   let fpsTimer = performance.now();
@@ -943,6 +1015,7 @@
 
     // Immediately pull real BMTC XGBoost ML prediction from backend
     fetchRealMlPrediction();
+    startBackgroundStatePolling();
     requestAnimationFrame(animate);
   }
 

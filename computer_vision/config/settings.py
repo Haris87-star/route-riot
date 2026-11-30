@@ -38,10 +38,10 @@ class VisionSettings(BaseModel):
 
     # YOLO Detection Configuration (Ultralytics YOLO26n + ByteTrack)
     model_path: str = Field(default="yolo26n.pt", description="Path or model name for Ultralytics weights (yolo26n.pt / yolo11n.pt)")
-    conf_threshold: float = Field(default=0.55, ge=0.05, le=1.0, description="Person detection confidence cutoff")
+    conf_threshold: float = Field(default=0.48, ge=0.05, le=1.0, description="Person detection confidence cutoff")
     iou_threshold: float = Field(default=0.40, ge=0.05, le=1.0, description="NMS IoU threshold")
-    imgsz: int = Field(default=640, ge=320, le=1280, description="Inference image resolution")
-    device: str = Field(default="cpu", description="Compute device: 'cpu', 'cuda', 'mps'")
+    imgsz: int = Field(default=384, ge=320, le=1280, description="Inference image resolution (optimized for high FPS)")
+    device: str = Field(default="auto", description="Compute device: 'auto', 'cpu', 'cuda', 'mps'")
     target_classes: List[int] = Field(default=[0], description="Target COCO class IDs (0 = person)")
 
     # Tracking & Counting Configuration

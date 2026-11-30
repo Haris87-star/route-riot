@@ -1,33 +1,49 @@
 """
-Route Riot - Edge Sensor & Computer Vision Ingestion Endpoints
-Secure gateway receiving passenger entry/exit passage events from edge devices.
+Route Riot - Edge Sensor & Computer Vision Ingestion Endpoints (API v1 Compatibility)
 """
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from backend.app.database.session import get_db
-from backend.app.core.security import verify_sensor_api_key
-from backend.app.schemas.sensor import SensorEventIngest, SensorIngestResponse
-from backend.app.services.occupancy_service import occupancy_service
+from backend.app.schemas.sensor import ESP32SensorIngestRequest, HardwareStatusListResponse
+from backend.app.services.sensor_service import sensor_service
 
 router = APIRouter(prefix="/sensors", tags=["Edge Ingestion & Sensors"])
 
 
 @router.post(
     "/ingest",
-    response_model=SensorIngestResponse,
     status_code=status.HTTP_200_OK,
-    summary="Ingest Edge Camera / Sensor Event",
-    dependencies=[Depends(verify_sensor_api_key)]
+    summary="Ingest Edge Sensor / Hardware Event"
 )
-async def ingest_sensor_event(
-    event: SensorEventIngest,
-    db: AsyncSession = Depends(get_db)
+def ingest_sensor_event(
+    event: ESP32SensorIngestRequest,
+    db: Session = Depends(get_db)
 ):
     """
-    Ingest a real-time event from edge computer vision cameras (PASSENGER_IN / PASSENGER_OUT)
-    or future physical hardware tripwire sensors.
-    Protected by X-API-KEY header authentication.
+    Ingest a real-time event from edge hardware or ToF sensor.
     """
-    return await occupancy_service.ingest_sensor_event(db, event)
+    return sensor_service.process_esp32_ingest(db, event)
+
+
+@router.post(
+    "/simulate",
+    status_code=status.HTTP_200_OK,
+    summary="Ingest Simulated Hardware Event"
+)
+def simulate_sensor_event(
+    event: ESP32SensorIngestRequest,
+    db: Session = Depends(get_db)
+):
+    event.is_simulated = True
+    return sensor_service.process_esp32_ingest(db, event)
+
+
+@router.get(
+    "/status",
+    response_model=HardwareStatusListResponse,
+    summary="Sensor Connectivity Status"
+)
+def get_sensor_status():
+    return sensor_service.get_status()

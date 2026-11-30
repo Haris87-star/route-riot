@@ -1,10 +1,11 @@
 """
 Route Riot - Prediction Schemas for POST /predict
 Stage 8: Input/Output schemas with explicit prediction availability status
+Distinguishes Measured Occupancy, Estimated Occupancy, and Future ML Prediction.
 """
 
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field, model_validator
 from backend.app.schemas.occupancy import OccupancyLevel
 
@@ -39,15 +40,22 @@ class HourlyForecastPoint(BaseModel):
     recommendation: str
 
 
+class AlternativeRouteRecommendation(BaseModel):
+    route_code: str
+    route_name: str
+    current_occupancy_pct: float
+    crowd_status: str
+    time_delta_mins: int
+    reason: str
+
+
 class PredictionResponse(BaseModel):
     """
-    Output schema reporting:
-    - Predicted target value
-    - Prediction horizon
-    - Crowd classification
-    - Model version
-    - Prediction timestamp
-    - Prediction availability status
+    Output schema clearly reporting:
+    - Measured occupancy (from real camera/sensor ground truth)
+    - Estimated occupancy (current operational state)
+    - Future prediction (XGBoost ML forecast)
+    - Alternative route recommendations (when current bus is crowded)
     """
     bus_id: Optional[str] = None
     route_id: Optional[str] = None
@@ -55,14 +63,18 @@ class PredictionResponse(BaseModel):
         default="AVAILABLE",
         description="Status: 'AVAILABLE', 'UNAVAILABLE_ROUTE', 'MODEL_UNAVAILABLE', 'INSUFFICIENT_INPUTS'"
     )
+    # Distinct telemetry tiers
+    measured_occupancy_percentage: Optional[float] = Field(None, description="Real sensor/camera measured ground-truth occupancy")
+    estimated_occupancy_percentage: Optional[float] = Field(None, description="Current operational occupancy percentage")
+    predicted_occupancy_percentage: Optional[float] = Field(None, description="XGBoost ML forecasted future occupancy")
     predicted_target_value: Optional[float] = Field(None, description="Predicted raw target (e.g. route passenger volume)")
-    predicted_occupancy_percentage: Optional[float] = Field(None, description="Derived occupancy percentage")
     predicted_status: OccupancyLevel = OccupancyLevel.UNKNOWN
     confidence: Optional[float] = Field(None, description="Prediction confidence score")
     horizon_hours: int = 1
     recommendation: Optional[str] = None
     hourly_forecast: List[HourlyForecastPoint] = Field(default_factory=list)
-    model_version: str = "RouteRiot-BMTC-v1.1"
+    alternative_routes: List[AlternativeRouteRecommendation] = Field(default_factory=list)
+    model_version: str = "RouteRiot-BMTC-XGBOOST-v1.1"
     prediction_timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     generated_at: Optional[datetime] = None
     message: Optional[str] = None

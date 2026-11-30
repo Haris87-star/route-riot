@@ -43,6 +43,37 @@ _tracker: Optional[PassengerTracker] = None
 _latest_detection_state: Optional[Dict[str, Any]] = None
 # Live real detection registry keyed by bus_id
 _live_detections_by_bus: Dict[str, Dict[str, Any]] = {}
+# Moving temporal count smoothing (median of last 3 detections per bus to prevent single-frame flickering)
+_smoothed_counts: Dict[str, Any] = {}
+
+
+def warmup_vision_engine() -> None:
+    """Loads YOLO model once at backend boot and warms up weights."""
+    try:
+        det, _ = _get_vision_engine()
+        dummy = np.zeros((384, 384, 3), dtype=np.uint8)
+        det.detect(dummy)
+        logger.info(f"YOLO vision engine pre-warmed on device: {det.device} (Weights: {Path(det.model_path).name})")
+    except Exception as exc:
+        logger.warning(f"Vision engine pre-warm notice: {exc}")
+
+
+def get_inference_worker_status() -> Dict[str, Any]:
+    """Returns inference engine readiness and hardware acceleration state."""
+    global _detector
+    if _detector is not None:
+        return {
+            "status": "ready",
+            "device": str(_detector.device),
+            "model": Path(_detector.model_path).name,
+            "imgsz": _detector.imgsz,
+        }
+    return {
+        "status": "lazy_standby",
+        "device": "auto",
+        "model": "yolo26n.pt",
+        "imgsz": 384,
+    }
 
 
 def _normalize_route(route_id: Optional[str]) -> str:
@@ -354,7 +385,18 @@ def _run_live_inference(
         inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         model_filename = Path(detector.model_path).name
 
-    passenger_count = len(matched)
+    raw_count = len(matched)
+    # Temporal smoothing across last 3 detections to eliminate single-frame dropouts
+    if bus_id not in _smoothed_counts:
+        _smoothed_counts[bus_id] = [raw_count]
+    else:
+        _smoothed_counts[bus_id].append(raw_count)
+        if len(_smoothed_counts[bus_id]) > 3:
+            _smoothed_counts[bus_id].pop(0)
+    # Use median of the 3-frame window
+    sorted_window = sorted(_smoothed_counts[bus_id])
+    passenger_count = sorted_window[len(sorted_window) // 2]
+
     occupancy_pct = round((passenger_count / max(1, capacity)) * 100.0, 1)
     occ_status = occupancy_service.classify_status(occupancy_pct).value
     now_iso = datetime.now(timezone.utc).isoformat()

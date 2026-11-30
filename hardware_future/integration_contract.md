@@ -1,109 +1,81 @@
 # Hardware & Edge Device Integration Contract
 
-This document defines the interface specification between embedded hardware edge gateways (ESP32, Raspberry Pi, APC sensors) and the Route Riot backend ingestion service.
+This document defines the interface specification between embedded hardware edge gateways (ESP32, VL53L5CX Time-of-Flight sensors) and the Route Riot backend ingestion service.
 
 ---
 
-## 1. Network Endpoint & Security
+## 1. Hardware Pinout & Wiring Specifications
 
-- **Target URL**: `POST /api/v1/sensors/ingest`
-- **Content-Type**: `application/json`
-- **Authentication**: All requests **MUST** supply the pre-shared secret key in the HTTP header:
-  ```http
-  X-API-KEY: <SENSOR_INGEST_API_KEY>
-  ```
-- **TLS Requirement**: Production hardware units **MUST** enforce TLS 1.2 or TLS 1.3 with valid certificate validation.
-
----
-
-## 2. Ingestion Request Schema
-
-The edge device must transmit a JSON payload matching the following specification:
-
-```json
-{
-  "sensor_id": "string",
-  "vehicle_id": "integer",
-  "event_type": "string",
-  "count_delta": "integer",
-  "current_passenger_count": "integer | null",
-  "confidence_score": "number | null",
-  "metadata": "object",
-  "timestamp": "string (ISO 8601 UTC)"
-}
-```
-
-### Field Definitions
-
-| Field | Type | Required | Description |
+| Component | ESP32 Pin | Sensor Pin | Description |
 | :--- | :--- | :--- | :--- |
-| `sensor_id` | `string` | **Yes** | Unique identifier (e.g., `ESP32-BUS8042-DOOR1`, `MAC-A4:CF:12:89:BC`) |
-| `vehicle_id` | `integer` | **Yes** | Foreign key linking event to the database vehicle record |
-| `event_type` | `string` | **Yes** | One of: `PASSENGER_IN`, `PASSENGER_OUT`, `SNAPSHOT`, `HEARTBEAT` |
-| `count_delta` | `integer` | **Yes** | `+1` for boarding, `-1` for alighting, `0` for status updates |
-| `current_passenger_count` | `integer` | No | Absolute headcount if hardware maintains internal accumulator |
-| `confidence_score` | `float` | No | Value between `0.0` and `1.0` indicating sensor detection confidence |
-| `metadata` | `object` | No | Diagnostic properties (battery voltage, door status, temperature) |
-| `timestamp` | `string` | No | ISO 8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) |
+| **Power** | `3.3V` | `VIN` | 3.3V DC Regulated Rail (< 150mA) |
+| **Ground** | `GND` | `GND` | Common Ground Reference |
+| **I2C Data** | `GPIO 21` | `SDA` | I2C Serial Data (4.7kΩ pullup) |
+| **I2C Clock** | `GPIO 22` | `SCL` | I2C Serial Clock (4.7kΩ pullup) |
+| **Sensor 1 XSHUT** | `GPIO 18` | `LPN / XSHUT` | Enable pin for Outer Doorway Sensor |
+| **Sensor 2 XSHUT** | `GPIO 19` | `LPN / XSHUT` | Enable pin for Inner Cabin Sensor |
+| **Door Switch** | `GPIO 4` | `OUT` | Magnetic Reed Switch (Active LOW with pullup) |
+| **Status LED** | `GPIO 2` | `ANODE` | Integrated On-board LED indicator |
 
 ---
 
-## 3. Sample Ingestion Payloads
+## 2. Sensor Responsibilities & Fusion Reconciliation Policy
 
-### A. Passenger Boarding Event
+1. **Optical Cabin Camera (YOLO26n + ByteTrack)**:
+   - **Primary Role**: High-confidence absolute cabin passenger headcount.
+   - **Measurement**: Panoramic passenger seat and aisle detection.
+   - **Update Rate**: 1–2 Hz real-time synchronization.
+
+2. **Doorway Time-of-Flight Break-Beam (ESP32 + VL53L5CX)**:
+   - **Primary Role**: High-speed millisecond passage detection (entry vs exit).
+   - **Measurement**: Z-distance threshold interruption (2100mm ceiling down to 1750mm head level).
+   - **Update Rate**: Event-triggered on boarding/alighting.
+
+3. **Reconciliation Invariant**:
+   - Camera and ToF counts are **never blindly added together**.
+   - The ToF sensor maintains an incremental doorway accumulator (`total_boardings - total_alightings`).
+   - When bus doors close and bus leaves the transit bay (`speed > 5 km/h`), the cabin camera performs a ground-truth scan, synchronizing the authoritative headcount.
+
+---
+
+## 3. Ingestion Network Endpoints
+
+- **Physical Sensor Ingestion**: `POST /sensors/ingest`
+- **Simulated Hardware Testing**: `POST /sensors/simulate`
+- **Hardware Status Monitoring**: `GET /sensors/status`
+- **Content-Type**: `application/json`
+- **Authentication**: `X-API-KEY: dev_sensor_secret_key_12345`
+
+### Sample Request Payload
 ```json
 {
-  "sensor_id": "IR-BEAM-BUS8042-F1",
-  "vehicle_id": 1,
+  "sensor_id": "ESP32_TOF_DOOR_01",
+  "bus_id": "BMTC_356C_VAJRA",
   "event_type": "PASSENGER_IN",
   "count_delta": 1,
-  "confidence_score": 0.98,
-  "metadata": {
-    "door_state": "OPEN",
-    "gate_dwell_ms": 340
-  },
-  "timestamp": "2026-11-15T10:15:30Z"
+  "current_headcount": 36,
+  "confidence_score": 0.96,
+  "distance_measurement_mm": 1250.0,
+  "door_state": "OPEN",
+  "is_simulated": false,
+  "event_id": "ESP32_1732958000_104",
+  "timestamp": "2026-11-30T05:30:00Z"
 }
 ```
 
-### B. Periodic Heartbeat & Diagnostic
+### Response Schema (`200 OK`)
 ```json
 {
-  "sensor_id": "ESP32-GATEWAY-01",
-  "vehicle_id": 1,
-  "event_type": "HEARTBEAT",
-  "count_delta": 0,
-  "confidence_score": 1.0,
-  "metadata": {
-    "battery_mv": 12450,
-    "cellular_rssi": -68,
-    "uptime_seconds": 86400
-  },
-  "timestamp": "2026-11-15T10:16:00Z"
-}
-```
-
----
-
-## 4. Response Codes & Handling
-
-| HTTP Status | Meaning | Hardware Action |
-| :--- | :--- | :--- |
-| `200 OK` | Event recorded, occupancy updated | Pop event from edge queue/flash buffer |
-| `400 Bad Request` | Malformed JSON or invalid schema | Discard event, log error |
-| `403 Forbidden` | Invalid `X-API-KEY` | Halt transmission, flash red diagnostic LED |
-| `404 Not Found` | Unknown `vehicle_id` | Check vehicle assignment configuration |
-| `500+ Error / Timeout`| Backend unavailable | Buffer event to SPIFFS/SD card and retry with exponential backoff |
-
-### Successful Response Format (`200 OK`)
-```json
-{
-  "success": true,
-  "event_id": 1042,
-  "vehicle_id": 1,
-  "updated_passenger_count": 23,
-  "capacity_percentage": 38.3,
-  "status": "LOW",
-  "message": "Event processed successfully. Current load: 23/60"
+  "status": "success",
+  "sensor_id": "ESP32_TOF_DOOR_01",
+  "bus_id": "BMTC_356C_VAJRA",
+  "event_type": "PASSENGER_IN",
+  "is_simulated": false,
+  "current_headcount": 36,
+  "capacity": 55,
+  "occupancy_percentage": 65.5,
+  "occupancy_status": "MODERATE",
+  "recorded_at": "2026-11-30T05:30:00.123456Z",
+  "message": "Hardware event processed. Pax count: 36."
 }
 ```

@@ -1,7 +1,7 @@
 """
 Route Riot - Hardware Future Sensor Adapter Interface
 Stage 9: Independent sensor abstraction decoupling physical hardware from FastAPI & CV pipelines.
-Supports source identification: YOLO_CAMERA, TOF_SENSOR, FUSED_SENSOR.
+Supports source identification: YOLO_CAMERA, TOF_SENSOR, FUSED_SENSOR, SIMULATED_TOF.
 """
 
 from abc import ABC, abstractmethod
@@ -14,6 +14,7 @@ class TelemetrySource(str, Enum):
     YOLO_CAMERA = "YOLO_CAMERA"
     TOF_SENSOR = "TOF_SENSOR"
     FUSED_SENSOR = "FUSED_SENSOR"
+    SIMULATED_TOF = "SIMULATED_TOF"
 
 
 class SensorReading:
@@ -26,15 +27,17 @@ class SensorReading:
         capacity: int,
         confidence: float,
         timestamp: Optional[datetime] = None,
+        is_simulated: bool = False,
         raw_telemetry: Optional[Dict[str, Any]] = None
     ):
         self.bus_id = bus_id
         self.source = source
-        self.passenger_count = passenger_count
-        self.capacity = capacity
-        self.occupancy_percentage = round((passenger_count / max(1, capacity)) * 100.0, 1)
+        self.passenger_count = max(0, passenger_count)
+        self.capacity = max(1, capacity)
+        self.occupancy_percentage = round((self.passenger_count / self.capacity) * 100.0, 1)
         self.confidence = confidence
         self.timestamp = timestamp or datetime.now(timezone.utc)
+        self.is_simulated = is_simulated
         self.raw_telemetry = raw_telemetry or {}
 
     def to_fastapi_payload(self) -> Dict[str, Any]:
@@ -75,16 +78,17 @@ class ToFSensorAdapter(BaseSensorAdapter):
     def parse_packet(self, raw_payload: Dict[str, Any]) -> SensorReading:
         bus_id = str(raw_payload.get("bus_id", "RR_BUS_UNKNOWN"))
         capacity = int(raw_payload.get("capacity", 50))
-        # Headcount tracked by ESP32 accumulator
-        pax_count = int(raw_payload.get("passenger_count", raw_payload.get("headcount", 0)))
-        confidence = float(raw_payload.get("confidence_score", 0.90))
+        pax_count = int(raw_payload.get("current_headcount", raw_payload.get("passenger_count", 0)))
+        confidence = float(raw_payload.get("confidence_score", 0.95))
+        is_sim = bool(raw_payload.get("is_simulated", False))
 
         return SensorReading(
             bus_id=bus_id,
-            source=self.get_source_type(),
-            passenger_count=max(0, pax_count),
+            source=TelemetrySource.SIMULATED_TOF if is_sim else self.get_source_type(),
+            passenger_count=pax_count,
             capacity=capacity,
             confidence=confidence,
+            is_simulated=is_sim,
             raw_telemetry=raw_payload
         )
 
@@ -101,35 +105,7 @@ class YoloCameraAdapter(BaseSensorAdapter):
             source=self.get_source_type(),
             passenger_count=int(raw_payload.get("passenger_count", 0)),
             capacity=int(raw_payload.get("capacity", 50)),
-            confidence=float(raw_payload.get("confidence", 0.92)),
+            confidence=float(raw_payload.get("confidence", 0.85)),
+            is_simulated=False,
             raw_telemetry=raw_payload
-        )
-
-
-class FusedSensorFusionEngine:
-    """
-    Sensor fusion engine combining optical YOLO headcount with ToF depth confirmation.
-    Resolves camera occlusion during dense crush loads using physical depth profiles.
-    """
-
-    @staticmethod
-    def fuse(yolo_reading: SensorReading, tof_reading: SensorReading) -> SensorReading:
-        # Weighted fusion: When camera confidence drops (<0.7), weight ToF higher
-        w_yolo = yolo_reading.confidence
-        w_tof = tof_reading.confidence
-        total_w = w_yolo + w_tof
-
-        fused_count = int(round((yolo_reading.passenger_count * w_yolo + tof_reading.passenger_count * w_tof) / total_w))
-
-        return SensorReading(
-            bus_id=yolo_reading.bus_id,
-            source=TelemetrySource.FUSED_SENSOR,
-            passenger_count=fused_count,
-            capacity=yolo_reading.capacity,
-            confidence=min(0.99, max(w_yolo, w_tof) + 0.05),
-            raw_telemetry={
-                "yolo_count": yolo_reading.passenger_count,
-                "tof_count": tof_reading.passenger_count,
-                "fusion_weights": {"w_yolo": round(w_yolo, 2), "w_tof": round(w_tof, 2)}
-            }
         )

@@ -83,8 +83,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--device",
         type=str,
-        default="cpu",
-        help="Compute device: 'cpu' or 'cuda' (default: 'cpu')"
+        default="auto",
+        help="Compute device: 'auto', 'cpu', 'cuda' (default: 'auto')"
     )
     parser.add_argument(
         "--line",

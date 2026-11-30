@@ -4,6 +4,7 @@ Exposes all required transit occupancy, prediction, route, and sensor endpoints.
 """
 
 import os
+import threading
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -117,11 +118,16 @@ def seed_defaults_if_empty():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager: sets up DB schemas on boot."""
+    """Application lifespan manager: sets up DB schemas on boot and pre-warms AI models."""
     logger.info("Booting Route Riot Backend Service...")
     init_db()
     seed_defaults_if_empty()
     load_bengaluru_stops()
+    try:
+        from backend.app.api.endpoints.detect import warmup_vision_engine
+        threading.Thread(target=warmup_vision_engine, daemon=True).start()
+    except Exception as exc:
+        logger.warning(f"Could not spawn vision engine warmup thread: {exc}")
     yield
     logger.info("Route Riot Backend Service shut down cleanly.")
 

@@ -42,16 +42,15 @@ class PersonDetector:
     def __init__(
         self,
         model_path: str = "yolo11n.pt",
-        conf_threshold: float = 0.52,
+        conf_threshold: float = 0.48,
         iou_threshold: float = 0.40,
-        imgsz: int = 384,
+        imgsz: Optional[int] = None,
         device: Optional[str] = None,
     ):
         self.model_path = model_path
         self.conf_threshold = conf_threshold
         self.iou_threshold = iou_threshold
-        self.imgsz = imgsz
-        if device is None:
+        if device is None or device == "auto":
             try:
                 import torch
                 self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -59,6 +58,12 @@ class PersonDetector:
                 self.device = "cpu"
         else:
             self.device = device
+
+        # Adaptive resolution: 384 on GPU, 320 on CPU for 2x faster edge inference
+        if imgsz is None:
+            self.imgsz = 384 if self.device == "cuda" else 320
+        else:
+            self.imgsz = imgsz
         self.model: Optional[YOLO] = None
 
         self._load_model()
