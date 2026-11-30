@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from backend.app.database.session import get_db
 from backend.app.schemas.sensor import ESP32SensorIngestRequest, HardwareStatusListResponse
 from backend.app.services.sensor_service import sensor_service
-from backend.app.core.security import verify_sensor_api_key, verify_admin_key
+from backend.app.core.security import verify_sensor_api_key, require_admin
+from backend.app.models.auth import User
 
 router = APIRouter(prefix="/sensors", tags=["Edge Ingestion & Sensors"])
 
@@ -37,7 +38,7 @@ def ingest_sensor_event(
 def simulate_sensor_event(
     event: ESP32SensorIngestRequest,
     db: Session = Depends(get_db),
-    admin_key: str = Depends(verify_admin_key),
+    admin_user: User = Depends(require_admin),
 ):
     event.is_simulated = True
     return sensor_service.process_esp32_ingest(db, event)

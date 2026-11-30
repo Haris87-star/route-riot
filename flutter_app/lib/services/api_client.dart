@@ -5,11 +5,15 @@ import '../core/constants/api_constants.dart';
 class ApiClient {
   late final Dio _dio;
   String _baseUrl;
+  final String? Function()? tokenProvider;
+  @Deprecated('Legacy static keys removed; use JWT Bearer authentication')
   final String? adminApiKey;
+  @Deprecated('Hardware ingestion credentials must never be embedded in mobile applications')
   final String? sensorApiKey;
 
   ApiClient({
     String? baseUrl,
+    this.tokenProvider,
     this.adminApiKey,
     this.sensorApiKey,
   }) : _baseUrl = baseUrl ?? ApiConstants.defaultBaseUrl {
@@ -23,12 +27,6 @@ class ApiClient {
       'X-Client-Platform': 'Flutter-Mobile',
       'Connection': 'keep-alive',
     };
-    if (sensorApiKey != null && sensorApiKey!.isNotEmpty) {
-      defaultHeaders['X-API-KEY'] = sensorApiKey;
-    }
-    if (adminApiKey != null && adminApiKey!.isNotEmpty) {
-      defaultHeaders['X-ADMIN-KEY'] = adminApiKey;
-    }
 
     _dio = Dio(
       BaseOptions(
@@ -39,10 +37,17 @@ class ApiClient {
       ),
     );
 
-    // Logging & Error Interceptor with Automatic Multi-IP Failover
+    // Logging & Auth & Error Interceptor with Automatic Multi-IP Failover
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
+          // Attach Authorization Bearer token from tokenProvider if available
+          if (tokenProvider != null) {
+            final token = tokenProvider!();
+            if (token != null && token.isNotEmpty && !options.headers.containsKey('Authorization')) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          }
           return handler.next(options);
         },
         onResponse: (response, handler) {
@@ -438,6 +443,34 @@ class ApiClient {
   /// Fetches physical and simulated hardware sensor connectivity metrics
   Future<Response> getSensorStatus() async {
     return await _dio.get('/sensors/status');
+  }
+
+  /// Sends an authenticated admin simulated ESP32 sensor event (is_simulated explicitly true)
+  Future<Response> simulateSensorEvent({
+    required String sensorId,
+    required String busId,
+    required String eventType,
+    int countDelta = 1,
+    int currentHeadcount = 25,
+    double distanceMm = 280.0,
+    double confidence = 0.98,
+    String doorState = 'UNKNOWN',
+  }) async {
+    return await _dio.post(
+      '/sensors/simulate',
+      data: {
+        'sensor_id': sensorId,
+        'bus_id': busId,
+        'event_type': eventType,
+        'count_delta': countDelta,
+        'current_headcount': currentHeadcount,
+        'confidence_score': confidence,
+        'distance_measurement_mm': distanceMm,
+        'door_state': doorState,
+        'is_simulated': true,
+        'event_id': 'ADMIN_SIM_${DateTime.now().millisecondsSinceEpoch}',
+      },
+    );
   }
 
   /// Plans multi-modal journey with live crowd bypass prioritization

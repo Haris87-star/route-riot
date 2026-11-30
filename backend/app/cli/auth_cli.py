@@ -4,7 +4,9 @@ Allows operators to securely provision initial administrators, rotate administra
 access keys, and inspect user statistics directly on the server.
 """
 
+import os
 import sys
+import hashlib
 import argparse
 import secrets
 from datetime import datetime, timezone
@@ -92,6 +94,47 @@ def rotate_admin_key(custom_key: str = None):
     print("=" * 60)
 
 
+def rotate_legacy_admin_key():
+    """
+    Safely rotates the legacy ADMIN_API_KEY in the root .env without displaying the secret in logs.
+    Preserves all other existing environment variables and values.
+    """
+    env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
+    if not os.path.exists(env_path):
+        print("[ERROR] Root .env file not found.")
+        return
+
+    new_key = f"RR-LEGACY-KEY-{secrets.token_hex(20)}"
+    key_hash = hashlib.sha256(new_key.encode("utf-8")).hexdigest()
+
+    with open(env_path, "r", encoding="utf-8") as f:
+        lines = f.readlines()
+
+    replaced = False
+    new_lines = []
+    for line in lines:
+        if line.strip().startswith("ADMIN_API_KEY="):
+            new_lines.append(f"ADMIN_API_KEY={new_key}\n")
+            replaced = True
+        else:
+            new_lines.append(line)
+
+    if not replaced:
+        new_lines.append(f"ADMIN_API_KEY={new_key}\n")
+
+    with open(env_path, "w", encoding="utf-8") as f:
+        f.writelines(new_lines)
+
+    print("=" * 64)
+    print("LEGACY ADMIN_API_KEY ROTATED SUCCESSFULLY IN ROOT .env")
+    print(f"Key SHA-256 Fingerprint: {key_hash[:16]}...{key_hash[-8:]}")
+    print("=" * 64)
+    print("[SECURITY NOTICE] The secret was written directly to .env and NOT exposed in terminal logs.")
+    print("[DEPRECATION] ADMIN_API_KEY is legacy & deprecated. All administrator operations")
+    print("now require centralized JWT Bearer authentication with require_admin role validation.")
+    print("=" * 64)
+
+
 def list_admins():
     """Lists all active administrators in the database."""
     init_db()
@@ -120,6 +163,9 @@ def main():
     p_rot = subparsers.add_parser("rotate-admin-key", help="Rotate administrator access key")
     p_rot.add_argument("--key", help="Optional specific key to set")
 
+    # rotate-legacy-admin-key
+    subparsers.add_parser("rotate-legacy-admin-key", help="Safely rotate legacy ADMIN_API_KEY in .env without printing secret")
+
     # list-admins
     subparsers.add_parser("list-admins", help="List registered administrators")
 
@@ -128,6 +174,8 @@ def main():
         provision_admin(args.email, args.name, args.password, args.admin_key)
     elif args.command == "rotate-admin-key":
         rotate_admin_key(args.key)
+    elif args.command == "rotate-legacy-admin-key":
+        rotate_legacy_admin_key()
     elif args.command == "list-admins":
         list_admins()
     else:

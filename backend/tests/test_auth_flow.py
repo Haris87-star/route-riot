@@ -22,6 +22,33 @@ class TestCentralizedAuthentication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         init_db()
+        from backend.app.core.config import settings
+        from backend.app.core.password import hash_password
+        db = SessionLocal()
+        try:
+            admin = db.query(User).filter(User.email == "admin@routeriot.bmtc.gov.in").first()
+            if not admin:
+                admin = User(
+                    email="admin@routeriot.bmtc.gov.in",
+                    hashed_password=hash_password("Admin@RouteRiot2026!"),
+                    full_name="BMTC Fleet Administrator",
+                    role="admin",
+                    account_status="active",
+                    is_verified=True,
+                    primary_app="admin"
+                )
+                db.add(admin)
+                db.commit()
+            else:
+                admin.hashed_password = hash_password("Admin@RouteRiot2026!")
+                admin.role = "admin"
+                admin.account_status = "active"
+                admin.is_verified = True
+                admin.failed_login_attempts = 0
+                admin.lockout_until = None
+                db.commit()
+        finally:
+            db.close()
 
     def test_01_registration_and_duplicate_rejection(self):
         uid = uuid.uuid4().hex[:6]
@@ -140,9 +167,10 @@ class TestCentralizedAuthentication(unittest.TestCase):
         self.assertEqual(res_logout.status_code, 200)
 
     def test_04_three_factor_admin_login_and_rbac(self):
+        from backend.app.core.config import settings
         admin_email = "admin@routeriot.bmtc.gov.in"
         admin_pwd = "Admin@RouteRiot2026!"
-        correct_key = "RR-ADMIN-SECURE-KEY-2026-X99"
+        correct_key = settings.ADMIN_ACCESS_KEY
         wrong_key = "INVALID-ACCESS-KEY"
 
         # Wrong key
@@ -191,11 +219,12 @@ class TestCentralizedAuthentication(unittest.TestCase):
         self.assertEqual(res_forbidden.status_code, 403)
 
     def test_05_admin_user_suspension_and_session_revocation(self):
+        from backend.app.core.config import settings
         # 1. Login admin
         res_admin = client.post("/api/v1/auth/admin/login", json={
             "email": "admin@routeriot.bmtc.gov.in",
             "password": "Admin@RouteRiot2026!",
-            "admin_access_key": "RR-ADMIN-SECURE-KEY-2026-X99"
+            "admin_access_key": settings.ADMIN_ACCESS_KEY
         })
         admin_token = res_admin.json()["access_token"]
 

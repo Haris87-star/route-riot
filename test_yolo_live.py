@@ -99,11 +99,16 @@ def dispatch_telemetry(backend_url: str, bus_id: str, count: int, capacity: int 
         "capacity": capacity,
         "source": "YOLO26N_BYTETRACK_LIVE"
     }
+    headers = {"Content-Type": "application/json", "User-Agent": "RouteRiot-YOLO26n/1.0"}
+    api_key = os.getenv("SENSOR_INGEST_API_KEY") or os.getenv("ROUTERIOT_CV_API_KEY")
+    if api_key:
+        headers["X-API-KEY"] = api_key
+
     try:
         req = urllib.request.Request(
             backend_url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "User-Agent": "RouteRiot-YOLO26n/1.0"},
+            headers=headers,
             method="POST"
         )
         with urllib.request.urlopen(req, timeout=3.0) as resp:

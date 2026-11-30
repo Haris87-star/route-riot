@@ -32,7 +32,8 @@ from backend.app.api.endpoints.stops import (
     get_live_gps_for_route,
 )
 from backend.app.core.config import settings
-from backend.app.core.security import verify_admin_key
+from backend.app.core.security import require_admin
+from backend.app.models.auth import User
 from computer_vision.detection.detector import PersonDetector, ModelLoadError
 from computer_vision.tracking.tracker import PassengerTracker
 
@@ -833,8 +834,8 @@ def _tracking_loop_worker(
 
 
 @router.post("/tracking/start", summary="Start Continuous Live Video Tracking Thread")
-def start_live_video_tracking(req: TrackingControlRequest, admin_key: str = Depends(verify_admin_key)):
-    """Starts background video capture loop on the camera source, running real-time YOLO26n + ByteTrack + XGBoost."""
+def start_live_video_tracking(req: TrackingControlRequest, admin_user: User = Depends(require_admin)):
+    """Starts background video capture loop on the camera source, running real-time YOLO26n + ByteTrack + XGBoost. Strictly protected by require_admin."""
     global _tracking_thread, _tracking_stop_event, _is_tracking_active
     if _is_tracking_active:
         return {
@@ -870,8 +871,8 @@ def start_live_video_tracking(req: TrackingControlRequest, admin_key: str = Depe
 
 
 @router.post("/tracking/stop", summary="Stop Continuous Live Video Tracking Thread")
-def stop_live_video_tracking(admin_key: str = Depends(verify_admin_key)):
-    """Stops the active background video tracking loop and releases hardware camera resources."""
+def stop_live_video_tracking(admin_user: User = Depends(require_admin)):
+    """Stops the active background video tracking loop and releases hardware camera resources. Strictly protected by require_admin."""
     global _tracking_stop_event, _is_tracking_active
     _tracking_stop_event.set()
     _is_tracking_active = False

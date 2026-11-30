@@ -13,6 +13,8 @@ from backend.app.schemas.occupancy import (
 )
 from backend.app.services.occupancy_service import occupancy_service
 from backend.app.api.endpoints.detect import register_external_occupancy_update
+from backend.app.core.security import require_admin
+from backend.app.models.auth import User
 
 router = APIRouter(tags=["Occupancy Telemetry"])
 
@@ -41,6 +43,39 @@ def update_occupancy(
             computed_pct=res.occupancy_percentage,
             status_str=res.occupancy_status.value if hasattr(res.occupancy_status, "value") else str(res.occupancy_status),
             source=res.source or "EXTERNAL_CAMERA",
+            timestamp=res.timestamp,
+        )
+    except Exception:
+        pass
+    return res
+
+
+@router.post(
+    "/admin/occupancy/override",
+    response_model=OccupancyUpdateResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Admin Manual Occupancy Override",
+    tags=["Fleet Administration"]
+)
+def admin_override_occupancy(
+    payload: OccupancyCreateRequest,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+):
+    """
+    Authorized administrator manual occupancy modification.
+    Strictly protected by require_admin RBAC (requires valid administrator JWT session).
+    """
+    payload.source = f"ADMIN_OVERRIDE_{admin_user.email}"
+    res = occupancy_service.process_occupancy_update(db, payload)
+    try:
+        register_external_occupancy_update(
+            bus_id=res.bus_id,
+            passenger_count=res.passenger_count,
+            capacity=res.capacity,
+            computed_pct=res.occupancy_percentage,
+            status_str=res.occupancy_status.value if hasattr(res.occupancy_status, "value") else str(res.occupancy_status),
+            source=res.source,
             timestamp=res.timestamp,
         )
     except Exception:

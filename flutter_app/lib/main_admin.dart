@@ -69,8 +69,7 @@ void main() async {
           final baseUrl = ref.watch(baseUrlConfigProvider);
           return ApiClient(
             baseUrl: baseUrl,
-            adminApiKey: 'route_riot_admin_secret_token_2026',
-            sensorApiKey: 'dev_sensor_secret_key_12345',
+            tokenProvider: () => ref.read(authProvider).accessToken,
           );
         }),
       ],
@@ -3675,7 +3674,7 @@ class _AdminSettingsSheetState extends ConsumerState<AdminSettingsSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'BMTC Admin • Package: com.bmtc.routeriot.admin • Security: X-ADMIN-KEY Active',
+                      'BMTC Admin • Package: com.bmtc.routeriot.admin • Security: JWT Session RBAC (require_admin) Active',
                       style: GoogleFonts.dmSans(fontSize: 10, color: AppTheme.textSecondary),
                     ),
                   ),

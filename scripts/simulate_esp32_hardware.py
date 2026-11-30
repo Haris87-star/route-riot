@@ -40,9 +40,17 @@ def send_sensor_event(event_type: str, delta: int, distance_mm: float = 1250.0, 
         }
     }
 
+    headers = {"Content-Type": "application/json"}
+    admin_token = sys.argv[3] if len(sys.argv) > 3 else None
+    if not admin_token:
+        import os
+        admin_token = os.getenv("ADMIN_TOKEN")
+    if admin_token:
+        headers["Authorization"] = f"Bearer {admin_token}"
+
     try:
         t0 = time.perf_counter()
-        resp = requests.post(url, json=payload, timeout=3.0)
+        resp = requests.post(url, json=payload, headers=headers, timeout=3.0)
         ms = round((time.perf_counter() - t0) * 1000, 1)
 
         if resp.status_code == 200:

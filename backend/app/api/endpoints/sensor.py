@@ -19,7 +19,8 @@ from backend.app.schemas.sensor import (
     HardwareStatusListResponse,
 )
 from backend.app.services.sensor_service import sensor_service
-from backend.app.core.security import verify_sensor_api_key, verify_admin_key
+from backend.app.core.security import verify_sensor_api_key, require_admin
+from backend.app.models.auth import User
 
 router = APIRouter(tags=["Hardware Sensors"])
 
@@ -66,11 +67,12 @@ def ingest_esp32_sensor(
 def simulate_esp32_sensor(
     payload: ESP32SensorIngestRequest,
     db: Session = Depends(get_db),
-    admin_key: str = Depends(verify_admin_key),
+    admin_user: User = Depends(require_admin),
 ):
     """
     Sends a simulated ESP32 sensor event through the exact same processing pipeline.
     The response, database state, and telemetry HUD are explicitly labelled as 'SIMULATED_TOF'.
+    Strictly protected by require_admin RBAC (valid JWT admin session required).
     """
     # Force simulated flag for transparency
     payload.is_simulated = True

@@ -7,13 +7,50 @@ Verifies:
 4. Correct reporting of online/offline status via GET /sensors/status.
 """
 
+import uuid
+from datetime import datetime, timezone, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from backend.app.main import app
+from backend.app.core.config import settings
+from backend.app.core.jwt import create_access_token
+from backend.app.core.password import hash_password
+from backend.app.models.auth import User, UserSession
+
+
+def _get_admin_token(db):
+    admin = User(
+        email=f"admin.{uuid.uuid4().hex[:6]}@routeriot.test",
+        hashed_password=hash_password("AdminPass123!"),
+        full_name="Sensor Admin",
+        role="admin",
+        account_status="active",
+        is_verified=True,
+        primary_app="admin"
+    )
+    db.add(admin)
+    db.commit()
+    session_id = uuid.uuid4().hex
+    sess = UserSession(
+        session_id=session_id,
+        user_id=admin.id,
+        refresh_token_hash=f"hash_{uuid.uuid4().hex}",
+        app_type="admin",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=2),
+        is_revoked=False
+    )
+    db.add(sess)
+    db.commit()
+    return create_access_token(
+        user_id=admin.id,
+        email=admin.email,
+        role="admin",
+        session_id=session_id
+    )
 
 
 def test_esp32_sensor_ingest_and_status(client):
-    sensor_headers = {"X-API-KEY": "dev_sensor_secret_key_12345"}
+    sensor_headers = {"X-API-KEY": settings.SENSOR_INGEST_API_KEY}
 
     # Unauthorized test (missing API key)
     unauth_resp = client.post("/sensors/ingest", json={
@@ -70,10 +107,11 @@ def test_esp32_sensor_ingest_and_status(client):
     assert any(s["sensor_id"] == "TEST_ESP32_01" for s in stat_data["sensors"])
 
 
-def test_simulated_sensor_event_and_non_negative_clamping(client):
-    admin_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
+def test_simulated_sensor_event_and_non_negative_clamping(client, db_session):
+    admin_token = _get_admin_token(db_session)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
-    # Unauthorized test for admin simulation endpoint
+    # Unauthorized test for admin simulation endpoint (no auth)
     unauth_sim = client.post("/sensors/simulate", json={
         "sensor_id": "TEST_SIM_02",
         "bus_id": "BMTC_356C_VAJRA",
@@ -82,9 +120,9 @@ def test_simulated_sensor_event_and_non_negative_clamping(client):
         "is_simulated": True,
         "event_id": "SIM_EVT_UNAUTH"
     })
-    assert unauth_sim.status_code == 403
+    assert unauth_sim.status_code in (401, 403)
 
-    # Send simulated alightings with valid admin key that would drive count below 0
+    # Send simulated alightings with valid admin JWT that would drive count below 0
     for i in range(10):
         client.post("/sensors/simulate", json={
             "sensor_id": "TEST_SIM_02",
@@ -111,7 +149,7 @@ def test_heartbeat_isolation_from_authoritative_occupancy(client):
     1. Heartbeats from ESP32 edge gateways must NEVER overwrite valid camera/operational occupancy.
     2. A rebooted ESP32 sensor must inherit the current authoritative headcount instead of resetting to 0.
     """
-    sensor_headers = {"X-API-KEY": "dev_sensor_secret_key_12345"}
+    sensor_headers = {"X-API-KEY": settings.SENSOR_INGEST_API_KEY}
 
     # 1. Simulate YOLO camera setting authoritative cabin occupancy to 25 passengers
     client.post("/occupancy", json={
@@ -201,21 +239,27 @@ def test_fused_sensor_fusion_zero_confidence_division():
     assert fused_weighted.confidence > 0.90
 
 
-def test_admin_endpoint_authorization(client):
-    """Verifies that all administrative control endpoints reject unauthorized commuter requests."""
-    # 1. Video tracking start requires X-ADMIN-KEY
+def test_admin_endpoint_authorization(client, db_session):
+    """Verifies that all administrative control endpoints reject unauthorized commuter requests and legacy keys."""
+    # 1. Video tracking start requires valid JWT admin session
     res_start = client.post("/detect/tracking/start", json={"camera_source": "0"})
-    assert res_start.status_code == 403
+    assert res_start.status_code == 401
 
-    # 2. Video tracking stop requires X-ADMIN-KEY
+    # 2. Video tracking stop requires valid JWT admin session
     res_stop = client.post("/detect/tracking/stop")
-    assert res_stop.status_code == 403
+    assert res_stop.status_code == 401
 
-    # 3. Sensor simulation requires X-ADMIN-KEY
+    # 3. Sensor simulation requires valid JWT admin session
     res_sim = client.post("/sensors/simulate", json={"sensor_id": "SIM_01", "bus_id": "RR_BUS_01", "event_type": "HEARTBEAT"})
-    assert res_sim.status_code == 403
+    assert res_sim.status_code == 401
 
-    # 4. Valid X-ADMIN-KEY is accepted
-    admin_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
+    # 4. Previously hardcoded legacy key is rejected
+    legacy_headers = {"X-ADMIN-KEY": "dev_admin_pin_7890"}
+    res_legacy = client.post("/detect/tracking/stop", headers=legacy_headers)
+    assert res_legacy.status_code in (401, 403)
+
+    # 5. Legitimate admin JWT is accepted
+    admin_token = _get_admin_token(db_session)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
     res_stop_auth = client.post("/detect/tracking/stop", headers=admin_headers)
     assert res_stop_auth.status_code == 200

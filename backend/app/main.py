@@ -120,8 +120,9 @@ def seed_defaults_if_empty():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager: sets up DB schemas on boot and pre-warms AI models."""
+    """Application lifespan manager: validates production secrets, sets up DB schemas on boot and pre-warms AI models."""
     logger.info("Booting Route Riot Backend Service...")
+    settings.validate_production_secrets()
     init_db()
     seed_defaults_if_empty()
     load_bengaluru_stops()

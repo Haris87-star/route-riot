@@ -11,6 +11,7 @@ import '../models/transit_unit_model.dart';
 import '../services/api_client.dart';
 import '../services/transit_repository.dart';
 import '../services/location_service.dart';
+import '../core/auth/auth_provider.dart';
 
 // ==========================================
 // 1. BASE CONFIGURATION & CLIENT
@@ -64,7 +65,10 @@ final onboardingCompletedProvider = StateProvider<bool>((ref) {
 /// API Client Provider (Re-created whenever baseUrl changes)
 final apiClientProvider = Provider<ApiClient>((ref) {
   final baseUrl = ref.watch(baseUrlConfigProvider);
-  return ApiClient(baseUrl: baseUrl);
+  return ApiClient(
+    baseUrl: baseUrl,
+    tokenProvider: () => ref.read(authProvider).accessToken,
+  );
 });
 
 /// Transit Repository Provider

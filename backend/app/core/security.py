@@ -40,14 +40,12 @@ async def verify_admin_key(
     admin_key: Optional[str] = Security(ADMIN_KEY_HEADER)
 ) -> str:
     """
-    Validates legacy administrator access for operations and diagnostics endpoints via header.
+    [DEPRECATED] Legacy administrative access key check.
+    All human administrator operations REQUIRE valid JWT Bearer tokens with require_admin RBAC.
+    All hardcoded fallback credentials have been permanently removed.
+    Validates strictly against settings.ADMIN_API_KEY if configured.
     """
-    valid_keys = {
-        settings.ADMIN_API_KEY,
-        "dev_admin_pin_7890",
-        "route_riot_admin_secret_token_2026",
-    }
-    if not admin_key or admin_key not in valid_keys:
+    if not admin_key or not settings.ADMIN_API_KEY or admin_key != settings.ADMIN_API_KEY:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Administrative authorization required (missing or invalid X-ADMIN-KEY)"
